@@ -5,8 +5,8 @@ on:
   push:
     branches: [main]
     paths:
-      - "dades.js"
-      - "tools/genera-dades.mjs"
+      - "antiga/dades.js"
+      - "antiga/tools/genera-dades.mjs"
       - ".github/workflows/dades.yml"
 
 permissions:
@@ -24,12 +24,12 @@ jobs:
       - uses: actions/setup-node@v5
         with:
           node-version: 22
-      - run: node tools/genera-dades.mjs
+      - run: node antiga/tools/genera-dades.mjs
       - name: Desa els fitxers generats
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898283+github-actions[bot]@users.noreply.github.com"
-          git add camins.js orientacio.js
+          git add antiga/camins.js antiga/orientacio.js
           if git diff --cached --quiet; then echo "Sense canvis"; exit 0; fi
           git commit -m "Actualitza camins OSM i orientació dels trams"
           git pull --rebase origin main

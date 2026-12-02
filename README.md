@@ -1,54 +1,47 @@
-# Catllaràs · Guia de ruta (28–29/11/2026)
+# Fita · Guia de rutes
 
-App web offline per al guia de la travessa amb bivac a la serra del Catllaràs: horaris, límits de decisió, plans B i C, mapa amb GPS, previsió meteo per punts, coordenades per al 112 i material.
+**L'app del guia de muntanya professional.** Importes el GPX d'una ruta i Fita en prepara la fitxa tècnica sencera i et porta pel camí, també sense cobertura.
 
-**Instal·lar a l'iPhone:** obrir la web amb Safari amb cobertura → Compartir → «Afegir a la pantalla d'inici». Després funciona sense connexió.
-**Android:** obrir amb Chrome → menú → «Instal·lar aplicació».
+Obrir: https://7m5n2m6tv8-eng.github.io/catllaras/ · Instal·lar: iPhone → Safari → Compartir → «Afegir a la pantalla d'inici» · Android → Chrome → «Instal·lar aplicació».
 
-## Abans de sortir (amb wifi)
+## Què fa
 
-1. Obrir l'app perquè es desi la versió nova.
-2. **Mapa → «Descarregar el mapa de la ruta»**: teselles ICGC dels zooms 12 a 16 al voltant del track i dels plans B i C (uns 200 fitxers).
-3. **Info → «Actualitzar previsió»**: la previsió queda desada i es veu sense cobertura, amb l'hora en què es va baixar.
-4. **Temps → «Actualitzar el temps»**: baixa el mapa del temps (isòbares, anticiclons, depressions, fronts estimats, núvols, pluja, vent a 850 hPa) i la previsió en altura; també queda desat. Es pot repetir tantes vegades com es vulgui amb cobertura (si les dades tenen més de 3 h, s'actualitzen sols en obrir la pestanya).
+| | |
+|---|---|
+| **Importar** | GPX o KML de Wikiloc, TwoNav, Garmin, Komoot… Un fitxer per dia o un amb tots els dies, i també plans B i C. Els waypoints s'enganxen al dia que toca. |
+| **Fitxa amb IA** | Un botó: cotes (Copernicus) si el GPX no en porta, llocs d'OpenStreetMap (cims, colls, refugis, fonts, pobles, accessos amb vehicle), punts de pas automàtics, horari **MIDE** amb el ritme del grup i les parades, hores límit, punts de decisió, plans B, meteo, riscos, llindars, material, interpretació (Viquipèdia) i briefing. Amb Claude, a més, la redacció professional. |
+| **Ara** | Pròxim punt i hora d'arribada, retard, distància i hora al final, llum que queda, pròxima decisió amb el seu límit, alertes, perfil amb la posició, «Hi som» sense GPS. Mode **Preparació** abans del dia (llista «Abans de sortir», sense falses alarmes) i **Real vs previst** després. |
+| **Seguiment** | GPS sobre el track, alarma de fora de ruta (vibració i so), arribades marcades soles, gravació de l'activitat (km, desnivell, temps en moviment, VAM) i exportació en GPX. Pantalla sempre encesa. |
+| **Mapa** | ICGC topogràfic, IGN MTN, ortofoto PNOA i OpenTopoMap; track per pendent, punts, decisions, plans B, posició i rumb; perfil sincronitzat; descàrrega per anar sense cobertura (ICGC i IGN). |
+| **Meteo** | Previsió a l'hora de pas i a la cota de cada punt, meteograma del dia, comparació de 4 models (ECMWF, ICON, GFS, Météo-France) per saber si és fiable, i enllaços a Windy, Meteoblue, Meteocat i AEMET. |
+| **112** | Coordenades WGS84 (decimal i GMS) i UTM, punt més proper, text per dictar, SMS i compartir, protocol PAS, telèfons de la ruta. |
+| **Assistent** | Pregunta en llenguatge natural («com anem d'hora?», «què fem si plou?», «P3», «posa la sortida a les 8:30»), amb veu. |
+
+## IA integrada, sense subscripció
+
+1. **Assistent local** (sempre, sense connexió i gratis): respon amb les dades de la ruta, el GPS i la meteo desada, i executa ordres senzilles.
+2. **IA del dispositiu** (gratis): fa servir el model que porta el navegador (Prompt API de Chrome) quan hi és.
+3. **Claude** (opcional): amb la clau d'API del guia, desada només al mòbil. Es paga per ús al compte d'Anthropic, sense subscripció. Redacta la fitxa i respon preguntes lliures; opcionalment cerca a la web telèfons i normativa.
+
+L'assistent porta de base el que s'ha après de la fitxa del Catllaràs i dels criteris de plans B d'en Sergi (2–4 plans bons per dia, només si resolen un problema real, retalls del pla A des de cruïlles clau, cap pla al costat d'un accés, refugis només lluny de tot, dreceres que estalviïn ≥ 30 min, res de pendents > 60 %), més els estàndards MIDE i PAS.
 
 ## Fitxers
 
 | Fitxer | Què és |
 |---|---|
-| `index.html` | Pantalles i lògica de l'app (horari, GPS, decisions, llum, 112) |
-| `dades.js` | Dades de la fitxa: track, punts, horaris, plans, riscos, material. **Per fer una altra ruta, es canvia aquest fitxer.** |
-| `interpretacio.js` | Què explicar a cada punt (amb pregunta per al grup) i temes de la serra: Gaudí, mines, història, geologia, llegendes, flora i fauna. Ve de la guia d'interpretació de la ruta. |
-| `plans.js` | Traçat, fites, km, desnivell i temps dels plans B1, B2, B3, B4 i C (per al mapa i per seguir-los) |
-| `pla.js` | Seguir un pla B o C a la pantalla «Ara»: progrés, què falta fins a la pròxima fita i al final, i hora d'arribada |
-| `gpx/` | GPX de tots els plans (A dia 1 i 2, B1–B4, C) i un fitxer amb tots junts |
-| `mapa.js` | Mapa propi en canvas: teselles ICGC desades, mapa de la fitxa a sota, camins OSM, track, punts i GPS |
-| `camp.js` | Eines de camp: guió «Què explicarem» amb criteris d'avaluació (botó a «Ara»), text per dictar al 112 amb posició i botó de compartir, i caminada simulada al mode prova |
-| `sinoptica.js` | Pestanya **Temps**: mapa del temps en canvas (isòbares, A/D, fronts estimats a partir de la T a 850 hPa, vent a 850 hPa, núvols, pluja), explicació del cap de setmana, pressió i temperatura segons l'altura, tipus de núvols i evolució al Xalet. Graella Open-Meteo de 2° (Atlàntic nord-est i Europa occidental) + 3 punts de la ruta |
-| `costa.js` | Costes i fronteres (Natural Earth) per al mapa del temps, comprimides |
-| `meteo.js` | Previsió Open-Meteo per a P0, el Xalet i P5, interpolada per altitud i a l'hora de pas de cada punt |
-| `camins.js` | Camins d'OpenStreetMap al voltant de la ruta (generat) |
-| `orientacio.js` | Solell / obaga de cada tram (generat) |
-| `img/` | Mapa de la fitxa i perfils dels dos dies |
-| `sw.js` | Funcionament sense cobertura |
-| `tools/genera-dades.mjs` | Genera `camins.js` i `orientacio.js` |
-
-## Camins OSM i orientació
-
-Es generen sols amb GitHub Actions (`.github/workflows/dades.yml`) cada vegada que canvia `dades.js`, o a mà a **Actions → «Genera camins OSM i orientació» → Run workflow**. Així els camins no depenen que Overpass respongui el dia de la sortida: van dins de l'app.
-
-## Publicar canvis
-
-Canvieu `CACHE` a `sw.js` (p. ex. `catllaras-v23`). L'app es baixa de fons quan hi ha cobertura i mostra el botó «Actualitzar» quan hi ha una versió nova. El mapa desat no s'esborra.
+| `index.html` | Pantalles i disseny |
+| `js/app.js` | Interfície: rutes, importació, Ara, Fitxa, Meteo, 112, assistent, impressió, mode prova |
+| `js/motor.js` | Anàlisi del track: distàncies, desnivells, pendents, MIDE, horari, límits, punts automàtics, decisions i plans B |
+| `js/ia.js` | Assistent (local, dispositiu, Claude) i generador de fitxes |
+| `js/osm.js` | OpenStreetMap (Overpass), Viquipèdia i cotes Copernicus |
+| `js/meteo.js` | Open-Meteo per punts, multimodel i meteograma |
+| `js/mapa.js`, `js/perfil.js` | Mapa i perfil en canvas, sense llibreries |
+| `js/seguiment.js` | GPS, alarma, gravació i exportació |
+| `js/gpx.js`, `js/db.js`, `js/util.js` | GPX/KML, rutes desades al mòbil (IndexedDB) i utilitats |
+| `sw.js` | Funcionament sense cobertura (canvieu `VERSIO` en publicar) |
+| `gpx/` | Ruta d'exemple (travessa del Catllaràs, 2 dies, plans B i C) |
+| `antiga/` | La primera app, només per al Catllaràs |
 
 ## Fonts i llicències
 
-- Mapa topogràfic © Institut Cartogràfic i Geològic de Catalunya, CC BY 4.0.
-- Camins © OpenStreetMap contributors, ODbL.
-- Costes i fronteres del mapa del temps: Natural Earth (domini públic).
-- Previsió i elevacions: Open-Meteo (CC BY 4.0; elevacions Copernicus GLO-90). L'API gratuïta d'Open-Meteo és per a ús no comercial: si l'app es fa servir en sortides de pagament, cal valorar-ne el pla comercial.
-- Fitxa tècnica v4 d'Izan Pimentel Pérez. Temps i pendents són estimacions que el guia valida al terreny.
-
-## Plans B i C
-
-Els traçats de B2, B3, B4 i C s'han reconstruït sobre els camins d'OpenStreetMap seguint el mapa de la fitxa (els trams compartits amb el pla A són el track oficial). Les cotes són del model Copernicus de 90 m. Km, desnivell i temps de cada tram són els de la fitxa v5. **Cal validar-los al terreny**; si teniu els GPX originals, substituïu els de `gpx/` i regenereu `plans.js`.
+Mapes © ICGC (CC BY 4.0), © IGN/PNOA (CC BY 4.0), OpenTopoMap (CC BY-SA) · © OpenStreetMap contributors (ODbL) · Meteo i cotes: Open-Meteo (CC BY 4.0; l'API gratuïta és per a ús no comercial: per vendre l'app cal el pla comercial d'Open-Meteo) · Viquipèdia (CC BY-SA). Els temps i els traçats proposats són estimacions que el guia valida al terreny.

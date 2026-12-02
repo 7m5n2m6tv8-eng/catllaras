@@ -1,11 +1,12 @@
 {
-  "name": "Catllaràs · Guia de ruta 28–29/11",
-  "short_name": "Catllaràs",
+  "name": "Fita · Guia de rutes",
+  "short_name": "Fita",
+  "description": "L'app professional del guia de muntanya: fitxa tècnica, horari MIDE, plans B, meteo per punts i seguiment en ruta a partir d'un GPX.",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
-  "background_color": "#0f1a0f",
-  "theme_color": "#1d3b1d",
+  "background_color": "#0d1410",
+  "theme_color": "#0f1712",
   "lang": "ca",
   "icons": [
     {"src": "icon-192.png", "sizes": "192x192", "type": "image/png"},

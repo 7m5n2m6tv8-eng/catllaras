@@ -1,0 +1,691 @@
+<!DOCTYPE html>
+<html lang="ca">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#1d3b1d">
+<title>Catllaràs · Guia de ruta 28–29/11</title>
+<style>
+:root{--bg:#0f1a0f;--card:#18261a;--card2:#203222;--tx:#eef4ea;--mut:#a9bba6;--ac:#7fc97f;--warn:#ffb84d;--bad:#ff6b5b;--ok:#6fdc8c;--blue:#79b8ff;--line:#2f4632}
+body.light{--bg:#f4f6f1;--card:#ffffff;--card2:#eef3ea;--tx:#132013;--mut:#4d5d4b;--ac:#2e6b2e;--warn:#b86e00;--bad:#c62828;--ok:#1b7f3b;--blue:#1f4e8c;--line:#d3ddd0}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;background:var(--bg);color:var(--tx);font:16px/1.4 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Arial,sans-serif}
+header{position:sticky;top:0;z-index:20;background:var(--bg);padding:10px 14px 8px;border-bottom:1px solid var(--line);display:flex;align-items:center;gap:10px;padding-top:max(10px,env(safe-area-inset-top))}
+header h1{font-size:16px;margin:0;flex:1;line-height:1.2}
+header h1 small{display:block;color:var(--mut);font-weight:400;font-size:12px}
+#clock{font-variant-numeric:tabular-nums;font-weight:700;font-size:20px}
+.btn{border:0;border-radius:10px;padding:10px 14px;font-size:15px;font-weight:600;background:var(--card2);color:var(--tx);cursor:pointer}
+.btn.ac{background:var(--ac);color:#08140a}
+.btn.sm{padding:6px 10px;font-size:13px}
+.btn.on{outline:2px solid var(--ac)}
+main{padding:12px 12px 96px;max-width:760px;margin:0 auto}
+section{display:none}section.act{display:block}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px 14px;margin:0 0 12px}
+.card h2{font-size:15px;margin:0 0 8px;color:var(--ac);text-transform:uppercase;letter-spacing:.04em}
+.card h3{font-size:15px;margin:10px 0 4px}
+.big{font-size:30px;font-weight:800;font-variant-numeric:tabular-nums;line-height:1.1}
+.mut{color:var(--mut)}.ok{color:var(--ok)}.warn{color:var(--warn)}.bad{color:var(--bad)}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.kv{background:var(--card2);border-radius:10px;padding:8px 10px}
+.kv b{display:block;font-size:20px;font-variant-numeric:tabular-nums}
+.kv span{font-size:12px;color:var(--mut)}
+.seg{display:flex;background:var(--card2);border-radius:10px;padding:3px;gap:3px;margin-bottom:10px}
+.seg button{flex:1;border:0;background:transparent;color:var(--tx);padding:9px;border-radius:8px;font-weight:700;font-size:15px}
+.seg button.on{background:var(--ac);color:#08140a}
+.pt{border-left:4px solid var(--ac);padding-left:10px;margin:10px 0}
+.pt.dec{border-color:var(--warn)}
+.pt.done{opacity:.55}
+.pt .hd{display:flex;gap:8px;align-items:baseline;flex-wrap:wrap}
+.code{font-weight:800;background:var(--card2);border-radius:6px;padding:1px 7px;font-size:14px}
+.pt .nm{font-weight:700;flex:1;min-width:150px}
+.times{display:flex;gap:14px;font-variant-numeric:tabular-nums;font-size:14px;margin:4px 0}
+.tram{font-size:13px;color:var(--mut);background:var(--card2);border-radius:8px;padding:6px 9px;margin:6px 0 2px}
+details{margin-top:6px}summary{cursor:pointer;color:var(--blue);font-size:14px}
+.alert{border-radius:12px;padding:12px 14px;margin:0 0 12px;font-weight:600}
+.alert.bad{background:rgba(255,107,91,.15);border:1px solid var(--bad)}
+.alert.warn{background:rgba(255,184,77,.13);border:1px solid var(--warn)}
+.alert.ok{background:rgba(111,220,140,.12);border:1px solid var(--ok)}
+table{border-collapse:collapse;width:100%;font-size:13px}
+td,th{border-bottom:1px solid var(--line);padding:6px 4px;text-align:left;vertical-align:top}
+th{color:var(--mut);font-weight:600}
+nav{position:fixed;bottom:0;left:0;right:0;z-index:30;display:flex;background:var(--card);border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom)}
+nav button{flex:1;border:0;background:none;color:var(--mut);padding:9px 2px 10px;font-size:11px;font-weight:600}
+nav button i{display:block;font-style:normal;font-size:20px;line-height:1.2}
+nav button.on{color:var(--ac)}
+nav button.sos{color:var(--bad)}
+#mapwrap{position:relative;height:calc(100vh - 230px);min-height:320px;border-radius:12px;background:#e8e6df;overflow:hidden}
+#mapcv{display:block;width:100%;height:100%;touch-action:none;cursor:grab}
+.maplegend{display:flex;flex-wrap:wrap;gap:4px 12px;font-size:12px;color:var(--mut);margin:6px 0 0}
+.maplegend i{display:inline-block;width:18px;height:0;border-top:3px solid;vertical-align:middle;margin-right:4px}
+.prog{height:8px;border-radius:5px;background:var(--card2);overflow:hidden;margin:8px 0}.prog b{display:block;height:100%;background:var(--ac);width:0}
+.met td,.met th{white-space:nowrap;padding:5px 4px}.met td.bad{background:rgba(255,107,91,.18)}.met td.warn{background:rgba(255,184,77,.16)}
+.scroll{overflow-x:auto;-webkit-overflow-scrolling:touch}
+.mapbar{display:flex;gap:8px;margin:0 0 8px;flex-wrap:wrap}
+#sinoMap{border-radius:12px;overflow:hidden;background:#cfe0ee}#sinoCv{display:block;width:100%}
+.seg button[data-t]{flex:1 1 30%;font-size:13px;padding:7px 4px}
+#sinoTog button,#sinoCapa button{font-size:13px;padding:8px 3px}
+.maplegend span{display:inline-flex;align-items:center}
+img.prof{width:100%;border-radius:10px;background:#fff}
+.chk label{display:flex;gap:10px;align-items:flex-start;padding:7px 0;border-bottom:1px solid var(--line)}
+.chk input{width:22px;height:22px;flex:none}
+a.call{display:block;text-align:center;background:var(--bad);color:#fff;font-size:26px;font-weight:800;padding:16px;border-radius:14px;text-decoration:none;margin-bottom:12px}
+.coord{font:700 20px/1.3 ui-monospace,Menlo,Consolas,monospace;letter-spacing:.02em}
+.arrow{display:inline-block;font-size:28px;transition:transform .3s}
+ul{padding-left:18px;margin:6px 0}li{margin:3px 0}
+.tag{display:inline-block;font-size:11px;font-weight:700;border-radius:5px;padding:1px 6px;background:var(--warn);color:#1a1000;margin-left:4px}
+.small{font-size:13px}
+.fblk{margin:0 0 10px}.fblk+.fblk{border-top:1px solid var(--line);padding-top:10px}
+.g4{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:6px}.g4>div{background:var(--card2);border-radius:10px;padding:6px 8px}
+.g4 b{display:block;font-size:18px;font-variant-numeric:tabular-nums;line-height:1.2}.g4 span{font-size:11px;color:var(--mut)}
+.expl{background:var(--card2);border-radius:8px;padding:8px 10px;margin-top:6px}
+.expl .q{border-left:3px solid var(--blue);padding-left:8px;margin:6px 0 0}
+.norma{border-left:3px solid var(--warn);padding-left:8px;margin:6px 0 0}
+.temabtn{display:inline-block;border:1px solid var(--line);background:transparent;color:var(--blue);border-radius:14px;padding:3px 9px;font-size:12px;font-weight:600;margin:6px 6px 0 0;cursor:pointer}
+details.tema{border-bottom:1px solid var(--line);padding:4px 0 6px}details.tema summary{font-weight:700;font-size:15px;color:var(--tx);padding:4px 0}
+details.tema h4{margin:8px 0 2px;font-size:14px}details.tema p{margin:4px 0}
+</style>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Catllaràs">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+</head>
+<body>
+<header>
+  <h1>Catllaràs · travessa amb bivac<small id="hdrsub">28–29/11/2026 · guia: Izan Pimentel Pérez</small></h1>
+  <div id="clock">--:--</div>
+</header>
+<main>
+
+<!-- ============ ARA ============ -->
+<section id="s-ara" class="act">
+  <div class="seg" id="daySeg"><button data-d="1">Dia 1 · Ds 28</button><button data-d="2">Dia 2 · Dg 29</button></div>
+  <div class="row" style="margin:-4px 0 10px;gap:8px"><span class="small mut">Pla que seguiu:</span><div class="seg" id="plaSeg" style="flex:1;margin:0"></div></div>
+  <div id="alerts"></div>
+  <div class="card">
+    <h2>Llum</h2>
+    <div class="grid2">
+      <div class="kv"><b id="safeLeft">--</b><span id="safeLbl">fins a lloc segur</span></div>
+      <div class="kv"><b id="sunLeft">--</b><span id="sunLbl">fins a la posta</span></div>
+    </div>
+    <p class="small" id="llumA" style="margin:8px 0 0"></p>
+  </div>
+  <div class="card">
+    <h2>Posició i horari</h2>
+    <div class="row" style="margin-bottom:8px">
+      <button class="btn ac" id="gpsBtn">Activar GPS</button>
+      <span class="mut small" id="gpsStat">GPS aturat · funciona sense cobertura</span>
+      <button class="btn sm" id="wakeBtn">Pantalla sempre encesa</button>
+    </div>
+    <div class="grid2">
+      <div class="kv"><b id="kmDone">--</b><span>km fets avui</span></div>
+      <div class="kv"><b id="delay">--</b><span>respecte al pla</span></div>
+      <div class="kv"><b id="offTrack">--</b><span>distància al track</span></div>
+      <div class="kv"><b id="eleNow">--</b><span>cota GPS</span></div>
+    </div>
+    <p class="mut small" style="margin:8px 0 0">Sense GPS: marca els punts a «Punts» amb «Hi som» i l'horari es calcula igual.</p>
+  </div>
+  <div class="card" id="plaCard" style="display:none">
+    <h2>Seguint el pla</h2>
+    <div id="plaBody"></div>
+  </div>
+  <div class="card" id="nextCard">
+    <h2>Pròxim punt</h2>
+    <div id="nextBody" class="mut">Activa el GPS o marca l'últim punt per on heu passat.</div>
+  </div>
+  <div class="card" id="faltaCard">
+    <h2>Falta</h2>
+    <div id="faltaBody" class="mut small">Activa el GPS o marca a «Punts» l'últim punt per on heu passat.</div>
+  </div>
+  <div class="card" id="decCard">
+    <h2>Pròxima decisió</h2>
+    <div id="decBody"></div>
+  </div>
+  <div class="card" id="metAra">
+    <h2>Meteo</h2>
+    <div id="metAraBody" class="mut small">Sense previsió desada. Prem «Actualitzar meteo ara» amb cobertura.</div>
+    <div class="row" style="margin-top:8px"><button class="btn sm ac" id="metAraBtn">Actualitzar meteo ara</button><span class="small mut" id="metAraAct"></span></div>
+  </div>
+  <div class="card" id="targetCard" style="display:none">
+    <h2>Navegar a</h2>
+    <div id="targetBody"></div>
+  </div>
+</section>
+
+<!-- ============ PUNTS ============ -->
+<section id="s-punts">
+  <div class="seg" id="daySeg2"><button data-d="1">Dia 1</button><button data-d="2">Dia 2</button></div>
+  <div class="card" id="dayHead"></div>
+  <img class="prof" id="profImg" alt="Perfil del dia">
+  <div class="card" id="ptList" style="margin-top:12px"></div>
+</section>
+
+<!-- ============ MAPA ============ -->
+<section id="s-mapa">
+  <div class="mapbar">
+    <button class="btn sm" id="zIn" aria-label="Apropar">＋</button><button class="btn sm" id="zOut" aria-label="Allunyar">−</button>
+    <button class="btn sm" id="zMe">Centrar en mi</button>
+    <button class="btn sm" id="rotBtn">Nord amunt</button>
+    <button class="btn sm" id="capaBtn">Base: ICGC</button>
+    <button class="btn sm" id="caminsBtn">Camins OSM</button>
+    <button class="btn sm" id="plansBtn">Plans B/C</button>
+    <span class="mut small" id="mapStat"></span>
+  </div>
+  <div id="mapwrap"><canvas id="mapcv" aria-label="Mapa de la ruta"></canvas></div>
+  <div class="maplegend"><span><i style="border-color:#8e44ad"></i>Dia 1</span><span><i style="border-color:#1f6fd1"></i>Dia 2</span><span><i style="border-color:#8d5524;border-top-style:dashed"></i>pista (OSM)</span><span><i style="border-color:#c0392b;border-top-style:dotted"></i>sender (OSM)</span><span><i style="border-color:#e67e22;border-top-style:dashed;border-top-width:4px"></i>plans B</span><span><i style="border-color:#2e7d32;border-top-style:dashed;border-top-width:4px"></i>pla C</span><span>◆ decisió</span></div>
+  <div class="card" style="margin-top:10px">
+    <h2>Mapa sense cobertura</h2>
+    <div id="tilesStat" class="small">Comprovant les teselles desades…</div>
+    <div class="prog"><b id="tilesProg"></b></div>
+    <div class="row"><button class="btn ac sm" id="tilesBtn">Descarregar el mapa de la ruta</button><button class="btn sm" id="tilesDel">Esborrar</button></div>
+    <p class="small mut" style="margin:8px 0 0">Mapa topogràfic de l'ICGC, zooms 12 a 16, només al voltant del track i dels plans B i C. Fes-ho amb wifi abans de sortir. Si una zona no està desada, es veu el mapa de la fitxa, que sempre va inclòs a l'app.</p>
+  </div>
+  <p class="mut small">Mapa topogràfic © Institut Cartogràfic i Geològic de Catalunya (CC BY 4.0) · camins © OpenStreetMap contributors (ODbL). Rombe taronja = punt de decisió. El punt blau és la teva posició GPS i el con indica cap on vas. Gira el mapa amb dos dits; «Rumb amunt» el gira perquè el rumb quedi sempre amunt; la brúixola de dalt a la dreta el torna al nord. La línia rosa va al destí triat a «Ara».</p>
+</section>
+
+<!-- ============ PLANS ============ -->
+<section id="s-plans">
+  <div class="card"><h2>Què fer si…</h2><div id="quefer"></div></div>
+  <div class="card"><h2>Esquema de bifurcacions</h2>
+    <p><b>D1</b> P0 → P1 → P2 → P3 Xalet ▸ <b>A</b>: P4 → P5 → P6 Xalet ▸ <b>B1</b>: s'acaba a P3 ▸ problema al Xalet: <b>B2</b> per pista fins a la Pobla</p>
+    <p><b>D2</b> P6 → P7 ▸ problema seriós: <b>B4</b> ▸ P8 tard o carena dolenta: <b>B3</b> fins a P11 ▸ P11 → P12 → P13 → P14 → P0 (A i B3 coincideixen)</p>
+  </div>
+  <div class="card"><h2>Plans</h2><div id="plans"></div></div>
+  <div class="card"><h2>Llindars que activen B o C</h2><div id="llindars"></div></div>
+  <div class="card"><h2>Plans B i C per trams</h2><div id="trBC"></div>
+    <p class="mut small">Traçats sobre el mapa ICGC: validar-los al terreny. El B3 de P11 a P0 és el mateix tram del pla A.</p></div>
+</section>
+
+<!-- ============ 112 ============ -->
+<!-- ============ TEMPS ============ -->
+<section id="s-temps">
+  <div class="card"><h2>Mapa del temps</h2>
+    <div class="row" style="margin-bottom:8px"><button class="btn sm ac" id="sinoBtn">Actualitzar el temps</button><span class="small mut" id="sinoAct"></span></div>
+    <div class="seg" id="sinoCapa"><button data-v="cap">Només isòbares</button><button data-v="cc">Núvols</button><button data-v="pr">Pluja</button><button data-v="t8">T 850 hPa</button></div>
+    <div id="sinoMap"><canvas id="sinoCv"></canvas></div>
+    <div class="row" style="margin:8px 0 6px;flex-wrap:nowrap"><button class="btn sm" id="sinoPrev">◀</button><button class="btn sm" id="sinoPlay">▶</button><button class="btn sm" id="sinoNext">▶|</button><b id="sinoLab" style="flex:1;text-align:right"></b></div>
+    <input type="range" id="sinoSl" min="0" max="0" value="0" step="1" style="width:100%">
+    <div class="seg" id="sinoPre" style="margin:8px 0 6px;flex-wrap:wrap"></div>
+    <div class="seg" id="sinoTog" style="margin-bottom:0"><button data-v="iso">Isòbares</button><button data-v="fro">Fronts</button><button data-v="ven">Vent 850 hPa</button></div>
+    <div class="maplegend" id="sinoLeg"></div>
+  </div>
+  <div class="card"><h2>Què diu el mapa</h2><div id="sinoText" class="small"></div></div>
+  <div class="card"><h2>Cap de setmana, dia per dia</h2><div id="sinoResum" class="small"></div></div>
+  <div class="card"><h2>Pressió i temperatura segons l'altura</h2><div id="sinoPerfil" class="small"></div></div>
+  <div class="card"><h2>Núvols previstos</h2><div id="sinoNuv" class="small"></div></div>
+  <div class="card"><h2>Evolució al Xalet (7 dies)</h2><div id="sinoEvo" class="small"></div></div>
+  <div class="card"><h2>Com llegir-ho</h2>
+    <details><summary>Què és cada cosa</summary>
+      <ul class="small">
+        <li><b>Isòbares</b>: línies de la mateixa pressió al nivell del mar. Com més juntes, més vent.</li>
+        <li><b>A (anticicló)</b>: pressió alta, aire que baixa: normalment estable, cel net o núvols baixos i boira a les valls, i a l'hivern fred a la nit i inversions.</li>
+        <li><b>D (depressió)</b>: pressió baixa, aire que puja: núvols, vent i precipitació.</li>
+        <li><b>Front fred ▲</b>: aire fred que avança. Vent fort, ruixats i canvi brusc de temperatura; després aclarida. <b>Front càlid ●</b>: aire càlid que puja sobre el fred: núvols que engruixeixen i pluja feble contínua.</li>
+        <li><b>850 hPa</b> són uns 1.500 m, l'alçada del Xalet i de P5. <b>700 hPa</b> són uns 3.000 m; <b>500 hPa</b> uns 5.500 m.</li>
+        <li><b>Tendència de pressió</b>: baixa ràpid (més de 3 hPa en 12 h) = empitjora; puja ràpid = millora.</li>
+      </ul></details>
+    <details><summary>Fiabilitat i límits</summary>
+      <p class="small">Els <b>fronts del mapa NO són l'anàlisi oficial</b>: s'estimen automàticament a partir del gradient de temperatura a 850 hPa i del vent, i poden faltar-ne o sobrar-ne. Les A i D són els màxims i mínims de pressió de la graella (2°). Els tipus de núvol es dedueixen de la cobertura per capes, la humitat i la inestabilitat del model. Per a decisions, mira també les anàlisis i avisos oficials.</p>
+      <p class="small"><a href="https://www.meteo.cat/" style="color:var(--blue)">Servei Meteorològic de Catalunya</a> · <a href="https://www.aemet.es/" style="color:var(--blue)">AEMET</a> · <a href="https://www.windy.com/42.22/1.97?850h,42.22,1.97,8" style="color:var(--blue)">Windy (vent i T a 850 hPa)</a></p></details>
+    <p class="small mut" style="margin:8px 0 0">Dades: Open-Meteo (CC BY 4.0), graella de 2° i 3 punts de la ruta. Costes i fronteres: Natural Earth (domini públic).</p>
+  </div>
+</section>
+
+<section id="s-sos">
+  <a class="call" href="tel:112">📞 Trucar al 112</a>
+  <div class="card">
+    <h2>On sóc</h2>
+    <div id="sosPos" class="mut">Activa el GPS per veure les coordenades.</div>
+    <div class="row" style="margin-top:8px"><button class="btn sm" id="gpsBtn2">Activar GPS</button></div>
+  </div>
+  <div class="card">
+    <h2>Protocol</h2>
+    <ol style="padding-left:20px;margin:4px 0">
+      <li><b>Protegir</b> el grup i la víctima.</li>
+      <li><b>Valorar</b> la víctima.</li>
+      <li><b>Trucar</b>: codi del punt, coordenades, què ha passat i persones afectades.</li>
+      <li>Víctima calenta, telèfon lliure.</li>
+    </ol>
+    <p><b>Ferit que no camina o hipotèrmia amb confusió:</b> no baixar-lo a peu. Abrigar, aïllar de terra i esperar el rescat.</p>
+    <p><b>Vehicle:</b> a PB i P0, i també al Xalet per la pista forestal des de Falgars (uns 12 km des de la Pobla; millor vehicle alt).</p>
+    <p><b>Cobertura:</b> comprovar-la a P0, P3 i P8; si no n'hi ha, buscar-la a la carena P9–P10 o a P11. Al Xalet segurament no n'hi ha.</p>
+    <p><b>Alerta externa:</b> sense notícies a les 17:00 del D2, el contacte extern truca al 112.</p>
+  </div>
+  <div class="card"><h2>Coordenades dels punts</h2><div id="coordTbl"></div></div>
+</section>
+
+<!-- ============ INFO ============ -->
+<section id="s-info">
+  <div class="card"><h2>Grup i conducció</h2>
+    <p>14 persones · 1 guia · tancador assignat pel guia. El guia obre i marca el ritme del més lent. Reagrupar a cada punt i a les cruïlles; recompte a P0, P3, P6, P11 i P0.</p>
+    <p class="small mut">Ritme de càlcul: 4 km/h en pla, +10 min/100 m de pujada, +4 min/100 m de baixada, factor 1,25 i parades +15 %. Dinar 30 min a P3 (D1) i P11 (D2).</p>
+  </div>
+  <div class="card"><h2>Pas equipat de P5</h2>
+    <p>Corda fixa i grapes de via ferrata al Roc del Joc de Pilota (Roca de la Devesa Jussana). Assegurament dinàmic amb corda de 30 m a la pujada i a la baixada, clients d'un en un (arnès de bagues o encordats a la corda). Bastons plegats.</p>
+    <p class="warn"><b>No passar</b> amb roca o grapes glaçades o mullades, vent fort o un grup que no ho pot fer amb seguretat → B1.</p>
+    <p class="small mut">Les hores no inclouen la maniobra: si s'allarga, l'arribada al Xalet es fa amb frontal.</p>
+  </div>
+  <div class="card"><h2>Horari</h2><div id="horari"></div></div>
+  <div class="card" id="metCard"><h2>Previsió meteo per punts</h2>
+    <div class="seg" id="metDia"></div>
+    <div class="row" style="margin-bottom:8px"><button class="btn sm ac" id="metBtn">Actualitzar meteo ara</button><span class="small mut" id="metAct"></span></div>
+    <div id="metBody" class="small mut">Sense previsió desada.</div>
+    <p class="small mut" style="margin:8px 0 0">Open-Meteo, a l'hora prevista de pas per cada punt i interpolada per altitud entre P0 (916 m), el Xalet (1372 m) i P5 (1563 m). En vermell i taronja, els llindars de la fitxa. És un model: contrasta-ho amb l'SMC i AEMET.</p>
+  </div>
+  <div class="card"><h2>Meteo: quan i on mirar</h2><div id="meteo"></div></div>
+  <div class="card"><h2>Matriu de riscos</h2><div id="riscos"></div></div>
+  <div class="card chk"><h2>Material col·lectiu (guia)</h2><div id="matG"></div></div>
+  <div class="card chk"><h2>Bivac (cada persona)</h2><div id="matB"></div></div>
+  <div class="card"><h2>Logística</h2>
+    <p>Accés amb vehicle particular fins a P0 · pernocta al refugi lliure del Xalet, sense foc (només fogonet) · contacte extern designat pel guia, avisat a la sortida, abans de perdre cobertura al D1 i a l'arribada.</p>
+    <p>Capacitat del refugi: ≈10 places; el grup és de 15 amb el guia (la resta, tenda o bivac a fora).</p>
+  </div>
+  <div class="card"><h2>Interpretació: temes de la serra</h2><p class="small mut" style="margin:0 0 6px">Guia d'interpretació de la ruta. Les llegendes s'expliquen com a llegendes.</p><div id="serra"></div></div>
+  <div class="card"><h2>Ajustos</h2>
+    <div class="row">
+      <button class="btn sm" id="themeBtn">Mode clar / fosc</button>
+      <button class="btn sm" id="resetBtn">Esborrar marques d'arribada</button>
+    </div>
+    <p class="small mut" id="verTxt"></p>
+    <h3>Mode prova</h3>
+    <p class="small mut">Per provar l'app abans de la sortida: simula una hora i un dia.</p>
+    <div class="row"><input type="time" id="simTime" style="font-size:16px;padding:6px"><button class="btn sm" id="simOn">Simular</button><button class="btn sm" id="simOff">Hora real</button></div>
+    <p class="small mut">Dades: fitxa tècnica v5 (Izan Pimentel Pérez) · reconeixement GPS del 21/11/2026 · track oficial i waypoints · mapa ICGC (CC BY 4.0) · camins © OpenStreetMap contributors (ODbL) · meteo Open-Meteo (CC BY 4.0) · elevacions Copernicus GLO-90. Temps i pendents són estimacions que el guia valida al terreny.</p>
+  </div>
+</section>
+</main>
+
+<nav id="nav">
+  <button data-s="ara" class="on"><i>⏱</i>Ara</button>
+  <button data-s="punts"><i>📍</i>Punts</button>
+  <button data-s="mapa"><i>🗺</i>Mapa</button>
+  <button data-s="plans"><i>🔀</i>Plans</button>
+  <button data-s="temps"><i>☁</i>Temps</button>
+  <button data-s="sos" class="sos"><i>✚</i>112</button>
+  <button data-s="info"><i>ℹ</i>Info</button>
+</nav>
+
+<script src="dades.js"></script>
+<script src="interpretacio.js"></script>
+<script src="camins.js"></script>
+<script src="orientacio.js"></script>
+<script src="plans.js"></script>
+<script>
+// ---------------- UTILS ----------------
+const $ = s => document.querySelector(s);
+const esc = s => String(s).replace(/[&<>]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;"}[c]));
+const toMin = t => { const [h,m] = t.split(":").map(Number); return h*60+m; };
+const fmtMin = m => { m = Math.round(m); const s = m<0?"−":""; m=Math.abs(m); return s+String(Math.floor(m/60)).padStart(2,"0")+":"+String(m%60).padStart(2,"0"); };
+const fmtDur = m => { m = Math.round(m); const s = m<0?"−":""; m=Math.abs(m); const h=Math.floor(m/60); return s+(h?h+"h"+String(m%60).padStart(2,"0"):(m%60)+" min"); };
+const store = { get(k,d){ try{ const v=localStorage.getItem("catll_"+k); return v===null?d:JSON.parse(v);}catch(e){return d;} },
+                set(k,v){ try{ localStorage.setItem("catll_"+k,JSON.stringify(v)); }catch(e){} } };
+let sim = null; // simulated minutes
+function nowMin(){ if (sim!==null) return sim; const d=new Date(); return d.getHours()*60+d.getMinutes()+d.getSeconds()/60; }
+function hav(a,b,c,d){ const R=6371000,r=Math.PI/180; const x=Math.sin((c-a)*r/2)**2+Math.cos(a*r)*Math.cos(c*r)*Math.sin((d-b)*r/2)**2; return 2*R*Math.asin(Math.sqrt(x)); }
+function bearing(a,b,c,d){ const r=Math.PI/180; const y=Math.sin((d-b)*r)*Math.cos(c*r); const x=Math.cos(a*r)*Math.sin(c*r)-Math.sin(a*r)*Math.cos(c*r)*Math.cos((d-b)*r); return (Math.atan2(y,x)/r+360)%360; }
+const CARD = ["N","NE","E","SE","S","SO","O","NO"];
+function utm(lat,lon){ const a=6378137,f=1/298.257222101,k0=0.9996,e2=f*(2-f),ep2=e2/(1-e2),r=Math.PI/180;
+  const phi=lat*r, lam=(lon-3)*r, N=a/Math.sqrt(1-e2*Math.sin(phi)**2), T=Math.tan(phi)**2, C=ep2*Math.cos(phi)**2, A=lam*Math.cos(phi);
+  const M=a*((1-e2/4-3*e2**2/64-5*e2**3/256)*phi-(3*e2/8+3*e2**2/32+45*e2**3/1024)*Math.sin(2*phi)+(15*e2**2/256+45*e2**3/1024)*Math.sin(4*phi)-(35*e2**3/3072)*Math.sin(6*phi));
+  const X=k0*N*(A+(1-T+C)*A**3/6+(5-18*T+T*T+72*C-58*ep2)*A**5/120)+500000;
+  const Y=k0*(M+N*Math.tan(phi)*(A*A/2+(5-T+9*C+4*C*C)*A**4/24+(61-58*T+T*T+600*C-330*ep2)*A**6/720));
+  return [Math.round(X),Math.round(Y)]; }
+
+// ---------------- ESTAT ----------------
+function autoDay(){ const d=new Date(); if (d.getMonth()===10 && d.getDate()===29) return 2; return 1; }
+const esSortida = (()=>{ const d=new Date(); return d.getFullYear()===2026 && d.getMonth()===10 && (d.getDate()===28||d.getDate()===29); })();
+let day = esSortida ? autoDay() : store.get("day", autoDay()); // els dies de la sortida mana la data
+let arr = store.get("arr", {}); // {"1:P3": minutes}
+let gps = null, watchId = null, lastKm = {1:null,2:null}, target = null;
+const TRK = TRACK; // [lat,lon,ele,cumMetres]
+const D1END = KMS.P6[0];
+const dayPts = d => PTS.filter(p => p.d===d);
+function routeKm(p){ return KMS[p.k][0]; } // metres along whole route
+function dayStart(d){ return d===1?0:D1END; }
+
+// plan time (minutes) at a given route metre for day d
+// ---------------- FALTA (km, desnivell, temps) ----------------
+// Desnivell acumulat del track (MDT) per repartir dins de cada tram el desnivell de la fitxa (reconeixement v5).
+const CUM = (()=>{ const up=[0], dn=[0]; for (let i=1;i<TRK.length;i++){ const dz=TRK[i][2]-TRK[i-1][2]; up.push(up[i-1]+Math.max(0,dz)); dn.push(dn[i-1]+Math.max(0,-dz)); } return {up,dn}; })();
+function cumAt(arr,m){ if (m<=0) return 0; for (let i=1;i<TRK.length;i++){ if (TRK[i][3]>=m){ const a=TRK[i-1],b=TRK[i],f=(m-a[3])/Math.max(1,b[3]-a[3]); return arr[i-1]+f*(arr[i]-arr[i-1]); } } return arr[arr.length-1]; }
+const TRAMS = {1:[],2:[]};
+[1,2].forEach(d=>{ const ps=PTS.filter(p=>p.d===d);
+  ps.forEach((p,i)=>{ if (!p.tr) return; const fi=ps.slice(i+1).find(q=>!q.est)||ps[ps.length-1];
+    const m=/\+(\d+)\s*\/\s*−(\d+)/.exec(p.tr.dz); TRAMS[d].push({a:KMS[p.k][0], b:KMS[fi.k][0], up:m?+m[1]:0, dn:m?+m[2]:0}); }); });
+function dzEntre(m0,m1,d){ // desnivell previst entre dos punts del track (metres des de P0) del dia d
+  let up=0, dn=0;
+  for (const t of TRAMS[d]){ const a=Math.max(m0,t.a), b=Math.min(m1,t.b); if (b<=a) continue;
+    const tu=cumAt(CUM.up,t.b)-cumAt(CUM.up,t.a), td=cumAt(CUM.dn,t.b)-cumAt(CUM.dn,t.a), fr=(b-a)/Math.max(1,t.b-t.a);
+    up += t.up*(tu>0?(cumAt(CUM.up,b)-cumAt(CUM.up,a))/tu:fr); dn += t.dn*(td>0?(cumAt(CUM.dn,b)-cumAt(CUM.dn,a))/td:fr); }
+  return {up:Math.round(up), dn:Math.round(dn)};
+}
+// Hora d'arribada a un punt: des d'ara (GPS) o des de l'hora real de l'últim punt marcat, més el temps previst que falta.
+function arribadaA(p,pr,n){ const base = pr.src==="marca" ? arr[day+":"+pr.p.k] : n; const falta=Math.max(0,toMin(p.t)-planAt(pr.m,day)); return {arr:base+falta, falta:pr.src==="marca"?Math.max(0,base+falta-n):falta}; }
+function renderFalta(pr,late,n){
+  const el=$("#faltaBody");
+  if (!pr){ el.className="mut small"; el.textContent="Activa el GPS o marca a «Punts» l'últim punt per on heu passat."; return; }
+  const ps=dayPts(day), fi=ps[ps.length-1], nxt=ps.find(p=>routeKm(p)>pr.m+20);
+  const fila=(nom,p)=>{ const km=(routeKm(p)-pr.m)/1000, z=dzEntre(pr.m,routeKm(p),day), A=arribadaA(p,pr,n), dt=A.falta, arr=A.arr;
+    return `<div class="fblk"><div class="hd"><span class="code">${esc(p.c)}</span> <b>${esc(p.n)}</b> <span class="mut small">· ${nom}</span></div>
+      <div class="g4"><div><b>${km.toFixed(2).replace(".",",")} km</b><span>distància</span></div><div><b>+${z.up} / −${z.dn} m</b><span>desnivell</span></div><div><b>${fmtDur(dt)}</b><span>temps</span></div><div><b>${fmtMin(arr)}</b><span>arribada</span></div></div></div>`; };
+  if (!nxt){ el.className="small"; el.innerHTML="<b>Final de l'etapa.</b>"; return; }
+  el.className="small";
+  el.innerHTML=`${fila("pròxim punt",nxt)}${nxt!==fi?fila("final del dia",fi):""}
+    <p class="mut" style="margin:6px 0 0">Temps amb el ritme del grup de la fitxa (parades i dinar inclosos)${pr.src==="marca"?", comptat des de l'últim punt marcat":""}. Arribada = ${pr.src==="marca"?"hora de l'últim punt marcat":"ara"} + temps previst que falta.</p>`;
+}
+
+function planAt(m, d){
+  const ps = dayPts(d);
+  for (let i=0;i<ps.length-1;i++){
+    const a=ps[i], b=ps[i+1], ma=routeKm(a), mb=routeKm(b);
+    if (m>=ma && m<=mb){ const ta=toMin(a.dep||a.t), tb=toMin(b.t); return ta+(tb-ta)*(m-ma)/Math.max(1,mb-ma); }
+  }
+  return m<routeKm(ps[0])?toMin(ps[0].t):toMin(ps[ps.length-1].t);
+}
+
+// snap a GPS fix to the track of the day
+function snap(lat,lon,d){
+  const lo = d===1?0:D1END-30, hi = d===1?D1END+30:1e9;
+  const kx = Math.cos(lat*Math.PI/180)*111320, ky = 110540;
+  let best=null, bestWin=null; const prev=lastKm[d];
+  for (let i=0;i<TRK.length-1;i++){
+    const p=TRK[i], q=TRK[i+1]; if (q[3]<lo || p[3]>hi) continue;
+    const ax=(p[1]-lon)*kx, ay=(p[0]-lat)*ky, bx=(q[1]-lon)*kx, by=(q[0]-lat)*ky;
+    const dx=bx-ax, dy=by-ay, L=dx*dx+dy*dy; let t=L?-(ax*dx+ay*dy)/L:0; t=Math.max(0,Math.min(1,t));
+    const ex=ax+t*dx, ey=ay+t*dy, dist=Math.hypot(ex,ey), m=p[3]+t*(q[3]-p[3]), ele=p[2]+t*(q[2]-p[2]);
+    const c={dist,m,ele};
+    if (!best || dist<best.dist) best=c;
+    if (prev!==null && m>=prev-300 && m<=prev+1500 && (!bestWin || dist<bestWin.dist)) bestWin=c;
+  }
+  if (bestWin && bestWin.dist < best.dist+40) best=bestWin;
+  return best;
+}
+
+// ---------------- RENDER ----------------
+function setDay(d){ day=d; store.set("day",d);
+  if (gps){ gps.snap=snap(gps.lat,gps.lon,d); if (gps.snap && gps.snap.dist<300) lastKm[d]=gps.snap.m; const s=gps.snap; $("#offTrack").textContent=Math.round(s.dist)+" m"; $("#offTrack").className=s.dist>100?"bad":(s.dist>40?"warn":"ok"); $("#eleNow").textContent=gps.alt!=null?Math.round(gps.alt)+" m":"≈"+Math.round(s.ele)+" m"; }
+  document.querySelectorAll("#daySeg button,#daySeg2 button").forEach(b=>b.classList.toggle("on",+b.dataset.d===d));
+  renderPunts(); tick(); }
+
+function progress(){
+  // returns {m (route metres), src}
+  if (gps && gps.snap && gps.snap.dist<300) return {m:gps.snap.m, src:"gps"};
+  const ps=dayPts(day); let last=null;
+  ps.forEach(p=>{ if (arr[day+":"+p.k]!==undefined) last=p; });
+  if (last) return {m:routeKm(last), src:"marca", p:last};
+  return null;
+}
+
+function tick(){
+  const n=nowMin();
+  $("#clock").textContent = fmtMin(n).slice(0,5) + (sim!==null?"*":"");
+  const L=llum(day), SAFEm=L.safe, SUNm=L.posta;
+  $("#safeLbl").textContent = "fins a lloc segur ("+fmtMin(SAFEm)+")";
+  $("#sunLbl").textContent = "fins a la posta ("+fmtMin(SUNm)+")";
+  $("#safeLeft").textContent = fmtDur(SAFEm-n);
+  $("#safeLeft").className = (SAFEm-n<30)?"bad":(SAFEm-n<90?"warn":"");
+  $("#sunLeft").textContent = fmtDur(SUNm-n);
+  const ps=dayPts(day), pr=progress(), alerts=[];
+  const plaAl = pla.render(n,SAFEm);
+  if (plaAl){
+    alerts.push(...plaAl);
+    $("#llumA").innerHTML = `Seguint el pla <b>${esc(pla.actiu())}</b>: l'hora d'arribada és a la targeta del pla.<br><span class="mut">Posta calculada per al ${L.txt}: ${fmtMin(SUNm)} (lloc segur 30 min abans).</span>`;
+    if (SAFEm-n<60 && SAFEm-n>-200) alerts.push(["warn","Menys d'1 hora de llum útil: frontals a mà."]);
+    alerts.push(...meteo.alertes(day)); meteo.ara();
+    $("#alerts").innerHTML = alerts.map(a=>`<div class="alert ${a[0]}">${esc(a[1])}</div>`).join("");
+    renderTarget(); return;
+  }
+  // arribada al final del dia seguint el pla A amb el retard actual
+  { const fi=ps[ps.length-1]; let lt=0;
+    if (pr){ lt = pr.src==="marca" ? arr[day+":"+pr.p.k]-toMin(pr.p.t) : n-planAt(pr.m,day); }
+    const eta=pr?arribadaA(fi,pr,n).arr:toMin(fi.t), marge=SAFEm-eta;
+    $("#llumA").innerHTML = `Amb el pla A arribeu a <b>${esc(fi.c)}</b> cap a les <b>${fmtMin(eta)}</b>: <b class="${marge<0?"bad":marge<30?"warn":"ok"}">${marge<0?"falten "+fmtDur(-marge)+" de llum útil":"marge de "+fmtDur(marge)}</b> abans de les ${fmtMin(SAFEm)}.<br><span class="mut">Posta calculada per al ${L.txt}: ${fmtMin(SUNm)} (lloc segur 30 min abans).</span>`;
+    if (pr && marge<0) alerts.push(["bad",`Amb el retard actual arribeu a ${fi.c} a les ${fmtMin(eta)}, després de les ${fmtMin(SAFEm)}: valorar el pla B o frontals.`]);
+  }
+  if (pr){
+    const done=(pr.m-dayStart(day))/1000;
+    $("#kmDone").textContent = Math.max(0,done).toFixed(2).replace(".",",");
+    let late;
+    if (pr.src==="marca") late = arr[day+":"+pr.p.k] - toMin(pr.p.t);
+    else late = n - planAt(pr.m, day);
+    $("#delay").textContent = (late>0?"+":"")+fmtDur(late);
+    $("#delay").className = late>20?"bad":(late>5?"warn":"ok");
+    const nxt = ps.find(p=>routeKm(p)>pr.m+20);
+    if (nxt){
+      const distKm=(routeKm(nxt)-pr.m)/1000, eta=arribadaA(nxt,pr,n).arr;
+      const limLeft=toMin(nxt.l)-n;
+      const prv = [...ps].reverse().find(p=>routeKm(p)<=pr.m+20), ori = prv?vessantTxt(day,prv):"";
+      const obert=!!document.querySelector("#nextBody details[open]");
+      $("#nextBody").innerHTML = `<div class="hd"><span class="code">${nxt.c}</span> <b>${esc(nxt.n)}</b></div>${ori?`<div class="small" style="margin-top:4px">${ori}</div>`:""}
+        <div class="grid2" style="margin-top:8px">
+          <div class="kv"><b>${distKm.toFixed(2).replace(".",",")} km</b><span>pel track</span></div>
+          <div class="kv"><b>${nxt.t}${nxt.est?"≈":""}</b><span>hora prevista</span></div>
+          <div class="kv"><b>${fmtMin(eta).slice(0,5)}</b><span>arribada estimada</span></div>
+          <div class="kv"><b class="${limLeft<0?"bad":limLeft<20?"warn":""}">${nxt.l}</b><span>límit (${limLeft<0?"superat":"falten "+fmtDur(limLeft)})</span></div>
+        </div><p style="margin:8px 0 0">${esc(nxt.f)}</p>${explicarHtml(day,nxt,true)}`;
+      if (obert){ const dd=document.querySelector("#nextBody details"); if (dd) dd.open=true; }
+      if (nxt.pas) alerts.push(["warn","Pas equipat a P5: corda de 30 m, mosquetons i bagues a punt. Roca mullada o glaçada → no passar (B1)."]);
+    } else $("#nextBody").innerHTML = "<b>Final de l'etapa.</b>";
+    renderFalta(pr,late,n);
+  } else {
+    $("#kmDone").textContent="--"; $("#delay").textContent="--"; $("#delay").className=""; renderFalta(null);
+    $("#nextBody").textContent="Activa el GPS o marca a «Punts» l'últim punt per on heu passat.";
+  }
+  // pròxima decisió
+  const decs = ps.filter(p=>p.dec);
+  const curM = pr?pr.m:dayStart(day)-1;
+  const nd = decs.find(p=>routeKm(p)>=curM-20 && arr[day+":"+p.k]===undefined) || null;
+  if (nd){
+    const left=toMin(nd.l)-n;
+    $("#decBody").innerHTML = `<div class="hd"><span class="code">${nd.c}</span> <b>${esc(nd.n)}</b></div>
+      <div class="big ${left<0?"bad":left<30?"warn":""}" style="margin:6px 0">${nd.l}</div>
+      <div class="${left<0?"bad":"mut"}">${left<0?"Límit superat fa "+fmtDur(-left)+" → aplicar "+nd.dec:"Falten "+fmtDur(left)+" · si se supera: "+nd.dec}</div>
+      <p style="margin:6px 0 0" class="small">${esc(nd.f)}</p>`;
+    if (left<0) alerts.unshift(["bad",`Límit de ${nd.c} superat (${nd.l}): aplicar ${nd.dec}.`]);
+  } else $("#decBody").innerHTML = "<span class='mut'>Cap decisió pendent avui.</span>";
+  if (SAFEm-n<60 && SAFEm-n>-200) alerts.push(["warn","Menys d'1 hora de llum útil: frontals a mà."]);
+  if (gps && gps.snap && gps.snap.dist>100) alerts.unshift(["bad",`Fora del track del pla A (${Math.round(gps.snap.dist)} m). Si és una variant, ignora-ho.`]);
+  alerts.push(...meteo.alertes(day)); meteo.ara();
+  $("#alerts").innerHTML = alerts.map(a=>`<div class="alert ${a[0]}">${esc(a[1])}</div>`).join("");
+  renderTarget();
+}
+
+function renderPunts(){
+  const ps=dayPts(day);
+  $("#dayHead").innerHTML = day===1
+   ? `<h2>Dia 1 · Ds 28/11 · P0 → Xalet</h2><div>6,79 km · +683 / −227 m · marxa neta 3h44 · 10:45 → 15:33 · marge de llum 1h20</div>`
+   : `<h2>Dia 2 · Dg 29/11 · Xalet → P0</h2><div>13,23 km · +400 / −856 m · marxa neta 5h41 · 07:45 → 14:47 · marge de llum 2h06</div>`;
+  $("#profImg").src = PERFILS[day];
+  $("#ptList").innerHTML = ps.map(p=>{
+    const key=day+":"+p.k, a=arr[key];
+    const lateTxt = a!==undefined ? ` · <b class="${a-toMin(p.t)>20?"bad":a-toMin(p.t)>5?"warn":"ok"}">arribada ${fmtMin(a).slice(0,5)} (${a-toMin(p.t)>0?"+":""}${fmtDur(a-toMin(p.t))})</b>` : "";
+    return `<div class="pt ${p.dec?"dec":""} ${a!==undefined?"done":""}">
+      <div class="hd"><span class="code">${p.c}</span><span class="nm">${esc(p.n)}${p.pas?'<span class="tag">PAS EQUIPAT</span>':""}${p.dec?'<span class="tag">DECISIÓ</span>':""}</span></div>
+      <div class="times"><span>${p.cota} m</span><span>km ${p.km}</span><span>Prev. <b>${p.est?"≈":""}${p.t}</b></span><span>Límit <b>${p.est?"≈":""}${p.l}</b></span></div>
+      <div class="small">${esc(p.f)}${lateTxt}</div>
+      <div class="row" style="margin-top:6px">
+        <button class="btn sm" data-arr="${p.k}">${a!==undefined?"Desmarcar":"Hi som"}</button>
+        <button class="btn sm" data-nav="${p.c}">Navegar</button>
+      </div>
+      ${explicarHtml(day,p,false)}
+      ${p.tr?`<div class="tram"><b>${p.tr.n}</b> · ${p.tr.km} km · ${p.tr.dz} m · pend. ${p.tr.p} · ${p.tr.m}<br>${esc(p.tr.x)}${vessantTxt(day,p)?"<br>"+vessantTxt(day,p):""}</div>`:""}
+    </div>`;}).join("");
+}
+
+function renderStatic(){
+  $("#quefer").innerHTML = QUEFER.map(q=>`<div class="pt ${q[2]==="112"?"":"dec"}" style="${q[2]==="112"?"border-color:var(--bad)":""}">
+    <div class="hd"><span class="code">${q[2]}</span><span class="nm">${esc(q[0])}</span></div>
+    <div class="small"><b>On:</b> ${esc(q[1])} · ${esc(q[4])}</div>
+    <div class="small">${esc(q[3])}</div>
+    <div class="small warn"><b>${esc(q[5])}</b></div></div>`).join("");
+  $("#plans").innerHTML = PLANS.map(p=>`<div class="pt"><div class="hd"><span class="code">${p[0]}</span><span class="nm">${esc(p[1])}</span>${PLANS_BC[p[0]]?`<button class="btn sm" data-seguir="${p[0]}">Seguir aquest pla</button>`:""}</div>
+    <div class="small"><b>S'activa:</b> ${esc(p[2])} · ${esc(p[3])}</div>${NOTES[p[0]]?`<div class="small mut">${esc(NOTES[p[0]])}</div>`:""}</div>`).join("");
+  $("#llindars").innerHTML = "<table><tr><th>Factor</th><th>Llindar</th><th>Pla</th></tr>"+LLINDARS.map(r=>`<tr><td>${esc(r[0])}</td><td>${esc(r[1])}</td><td><b>${esc(r[2])}</b></td></tr>`).join("")+"</table>";
+  $("#trBC").innerHTML = "<table><tr><th>Pla</th><th>Tram</th><th>km</th><th>+/− m</th><th>Marxa</th><th>Acum.</th></tr>"+TRBC.map(r=>`<tr>${r.map((c,i)=>`<td>${i===0?"<b>"+c+"</b>":esc(c)}</td>`).join("")}</tr>`).join("")+"</table>";
+  $("#coordTbl").innerHTML = "<table><tr><th>Codi</th><th>Punt</th><th>WGS84</th><th>UTM 31N</th><th>Cota</th></tr>"+COORD.map(r=>`<tr><td><b>${r[0]}</b></td><td>${esc(r[1])}</td><td>${r[2].toFixed(5)}, ${r[3].toFixed(5)}</td><td>${r[4]}</td><td>${r[5]} m</td></tr>`).join("")+"</table>";
+  $("#horari").innerHTML = "<table><tr><th>Dissabte 28/11</th><th></th><th>Diumenge 29/11</th><th></th></tr>"+HORARI.map(r=>`<tr><td>${esc(r[0])}</td><td><b>${r[1]}</b></td><td>${esc(r[2])}</td><td><b>${r[3]}</b></td></tr>`).join("")+"</table>";
+  $("#meteo").innerHTML = "<table><tr><th>Quan</th><th>Fonts</th><th>Què mirar</th></tr>"+METEO.map(r=>`<tr>${r.map(c=>`<td>${esc(c)}</td>`).join("")}</tr>`).join("")+"</table>";
+  $("#riscos").innerHTML = RISCOS.map(r=>`<div class="pt"><div class="hd"><span class="nm">${esc(r[0])}</span></div><div class="small"><b>On:</b> ${esc(r[1])}</div><div class="small"><b>Mesura:</b> ${esc(r[2])}</div><div class="small warn"><b>Llindar:</b> ${esc(r[3])}</div></div>`).join("");
+  const chk = (id,list,key)=>{ const st=store.get(key,{}); $(id).innerHTML=list.map((t,i)=>`<label><input type="checkbox" data-k="${key}" data-i="${i}" ${st[i]?"checked":""}><span>${esc(t)}</span></label>`).join(""); };
+  chk("#matG",MAT_G,"matG"); chk("#matB",MAT_B,"matB");
+  $("#serra").innerHTML = TEMES.map(temaHtml).join("");
+}
+
+// ---------------- GPS ----------------
+function startGps(){
+  try { if (watchId === null && typeof mapa !== "undefined" && mapa.bruixola) mapa.bruixola(); } catch(e) {}
+  if (!("geolocation" in navigator)){ $("#gpsStat").textContent="Aquest navegador no dona GPS."; return; }
+  if (watchId!==null){ navigator.geolocation.clearWatch(watchId); watchId=null; gps=null;
+    document.querySelectorAll("#gpsBtn,#gpsBtn2").forEach(b=>b.textContent="Activar GPS"); $("#gpsStat").textContent="GPS aturat"; mapa.gps(); tick(); return; }
+  $("#gpsStat").textContent="Buscant senyal GPS…";
+  document.querySelectorAll("#gpsBtn,#gpsBtn2").forEach(b=>b.textContent="Aturar GPS");
+  watchId = navigator.geolocation.watchPosition(pos=>{
+    const {latitude:lat, longitude:lon, accuracy, altitude} = pos.coords;
+    const s = snap(lat,lon,day); if (s && s.dist<300) lastKm[day]=s.m;
+    gps = {lat,lon,acc:accuracy,alt:altitude,snap:s,t:Date.now(),hdg:pos.coords.heading,spd:pos.coords.speed};
+    $("#gpsStat").textContent = `GPS ±${Math.round(accuracy)} m · ${new Date().toLocaleTimeString("ca",{hour:"2-digit",minute:"2-digit"})}`;
+    $("#offTrack").textContent = s?Math.round(s.dist)+" m":"--";
+    $("#offTrack").className = s&&s.dist>100?"bad":(s&&s.dist>40?"warn":"ok");
+    $("#eleNow").textContent = altitude!=null?Math.round(altitude)+" m":(s?"≈"+Math.round(s.ele)+" m":"--");
+    renderSos(); mapa.gps(); tick();
+  }, err=>{
+    $("#gpsStat").textContent = err.code===1?"Permís de localització denegat: activa'l al navegador.":"Sense senyal GPS ("+err.message+")";
+  }, {enableHighAccuracy:true, maximumAge:5000, timeout:30000});
+}
+function renderSos(){
+  if (!gps){ $("#sosPos").className="mut"; $("#sosPos").innerHTML="Activa el GPS per veure les coordenades."; return; }
+  $("#sosPos").className=""; const [X,Y]=utm(gps.lat,gps.lon);
+  let near=null; COORD.forEach(r=>{ const d=hav(gps.lat,gps.lon,r[2],r[3]); if(!near||d<near.d) near={c:r[0],n:r[1],d}; });
+  $("#sosPos").innerHTML = `<div class="coord">${gps.lat.toFixed(5)}, ${gps.lon.toFixed(5)}</div>
+    <div class="mut small">WGS84 (lat, lon) · ±${Math.round(gps.acc)} m</div>
+    <div class="coord" style="margin-top:8px">${X}, ${Y}</div><div class="mut small">UTM 31N ETRS89 (X, Y)</div>
+    <p>Punt més proper: <b>${near.c}</b> ${esc(near.n)} a ${near.d<1000?Math.round(near.d)+" m":(near.d/1000).toFixed(1).replace(".",",")+" km"}${gps.alt!=null?" · cota GPS "+Math.round(gps.alt)+" m":""}</p>`;
+}
+
+// ---------------- NAVEGAR ----------------
+function renderTarget(){
+  if (!target){ $("#targetCard").style.display="none"; return; }
+  $("#targetCard").style.display="block";
+  const r=COORD.find(c=>c[0]===target);
+  if (!gps){ $("#targetBody").innerHTML=`<b>${r[0]}</b> ${esc(r[1])}<br><span class="mut">Activa el GPS per veure distància i rumb.</span> <button class="btn sm" id="tClr">Treure</button>`; }
+  else {
+    const d=hav(gps.lat,gps.lon,r[2],r[3]), b=bearing(gps.lat,gps.lon,r[2],r[3]);
+    $("#targetBody").innerHTML=`<div class="hd"><span class="code">${r[0]}</span> <b>${esc(r[1])}</b></div>
+      <div class="row" style="margin-top:6px"><span class="arrow" style="transform:rotate(${b}deg)">⬆</span>
+      <span class="big">${d<1000?Math.round(d)+" m":(d/1000).toFixed(2).replace(".",",")+" km"}</span>
+      <span>rumb <b>${Math.round(b)}°</b> (${CARD[Math.round(b/45)%8]}) en línia recta</span></div>
+      <button class="btn sm" id="tClr" style="margin-top:6px">Treure</button>`;
+  }
+  const c=$("#tClr"); if(c) c.onclick=()=>{ target=null; renderTarget(); };
+}
+
+// ---------------- EVENTS ----------------
+document.querySelectorAll("#nav button").forEach(b=>b.onclick=()=>{
+  document.querySelectorAll("#nav button").forEach(x=>x.classList.toggle("on",x===b));
+  document.querySelectorAll("main section").forEach(s=>s.classList.toggle("act",s.id==="s-"+b.dataset.s));
+  if (b.dataset.s==="mapa"){ mapa.mostra(); }
+  if (b.dataset.s==="temps"){ sino.mostra(); }
+  window.scrollTo(0,0);
+});
+document.querySelectorAll("#daySeg button,#daySeg2 button").forEach(b=>b.onclick=()=>setDay(+b.dataset.d));
+$("#gpsBtn").onclick=startGps; $("#gpsBtn2").onclick=startGps;
+$("#ptList").addEventListener("click",e=>{
+  const a=e.target.closest("[data-arr]"), n=e.target.closest("[data-nav]");
+  if (a){ const k=day+":"+a.dataset.arr; if (arr[k]!==undefined) delete arr[k]; else arr[k]=Math.round(nowMin()); store.set("arr",arr); renderPunts(); tick(); }
+  if (n){ target=n.dataset.nav; document.querySelector('#nav button[data-s="ara"]').click(); renderTarget(); }
+});
+document.addEventListener("change",e=>{ const t=e.target; if (t.dataset && t.dataset.k){ const st=store.get(t.dataset.k,{}); st[t.dataset.i]=t.checked; store.set(t.dataset.k,st); } });
+$("#themeBtn").onclick=()=>{ document.body.classList.toggle("light"); store.set("light",document.body.classList.contains("light")); mapa.dibuixa(); };
+$("#resetBtn").onclick=()=>{ if (confirm("Esborrar totes les marques d'arribada?")){ arr={}; store.set("arr",arr); pla.esborra(); renderPunts(); tick(); } };
+$("#simOn").onclick=()=>{ const v=$("#simTime").value; if(v){ sim=toMin(v); tick(); } };
+$("#simOff").onclick=()=>{ sim=null; tick(); };
+
+// ---------------- INTERPRETACIÓ ----------------
+const TEMA = Object.fromEntries(TEMES.map(t=>[t.id,t]));
+function explicarHtml(d,p,ara){
+  const e = EXPLICAR[d+":"+p.k] || (p.i?{i:p.i}:null); if (!e) return "";
+  const cos = `<div class="expl small">${esc(e.i)}${e.q?`<p class="q"><b>Pregunta:</b> ${esc(e.q)}</p>`:""}${(e.temes||[]).map(id=>TEMA[id]?`<button class="temabtn" data-tema="${id}">${esc(TEMA[id].t)} →</button>`:"").join("")}</div>`;
+  return `<details${ara?"":""}><summary>${ara?"Què explicar a "+esc(p.c):"Explicar al grup"}</summary>${cos}</details>`;
+}
+function temaHtml(t){
+  let h = `<details class="tema" id="tema-${t.id}"><summary>${esc(t.t)}</summary><div class="small">`;
+  if (t.curt) h += `<p><b>${esc(t.curt)}</b></p>`;
+  if (t.llista && !t.llistaT) h += `<ul>${t.llista.map(x=>`<li>${esc(x)}</li>`).join("")}</ul>`;
+  (t.s||[]).forEach(([st,tx])=>{ h += (st?`<h4>${esc(st)}</h4>`:"")+`<p>${esc(tx)}</p>`; });
+  if (t.llista && t.llistaT) h += `<h4>${esc(t.llistaT)}</h4><ul>${t.llista.map(x=>`<li>${esc(x)}</li>`).join("")}</ul>`;
+  if (t.q) h += `<p class="q" style="border-left:3px solid var(--blue);padding-left:8px"><b>Pregunta per al grup:</b> ${esc(t.q)}</p>`;
+  if (t.norma) h += `<p class="norma"><b>${t.id==="fonts"?"Atenció":"Norma"}:</b> ${esc(t.norma)}</p>`;
+  return h + `</div></details>`;
+}
+document.addEventListener("click",e=>{
+  const b=e.target.closest("[data-tema]"); if(!b) return;
+  document.querySelector('#nav button[data-s="info"]').click();
+  const d=document.getElementById("tema-"+b.dataset.tema); if(!d) return;
+  d.open=true; setTimeout(()=>d.scrollIntoView({behavior:"smooth",block:"start"}),50);
+});
+
+// ---------------- LLUM ----------------
+// Sortida i posta de sol (algorisme NOAA) al Xalet; lloc segur = posta − 30 min, com a la fitxa.
+const DATES = {1:[2026,11,28], 2:[2026,11,29]};
+function solMinuts(y,mo,d,lat,lon){
+  const r=Math.PI/180, N=Math.floor(Date.UTC(y,mo-1,d)/864e5)-Math.floor(Date.UTC(y,0,1)/864e5)+1;
+  const g=2*Math.PI/365*(N-1);
+  const eq=229.18*(0.000075+0.001868*Math.cos(g)-0.032077*Math.sin(g)-0.014615*Math.cos(2*g)-0.040849*Math.sin(2*g));
+  const dec=0.006918-0.399912*Math.cos(g)+0.070257*Math.sin(g)-0.006758*Math.cos(2*g)+0.000907*Math.sin(2*g)-0.002697*Math.cos(3*g)+0.00148*Math.sin(3*g);
+  const ha=Math.acos(Math.cos(90.833*r)/(Math.cos(lat*r)*Math.cos(dec))-Math.tan(lat*r)*Math.tan(dec))/r;
+  const off=-new Date(y,mo-1,d,12).getTimezoneOffset(); // minuts respecte UTC (hora local del mòbil)
+  return {surt:720-4*(lon+ha)-eq+off, posta:720-4*(lon-ha)-eq+off};
+}
+function llum(d){
+  const [y,mo,dd]=DATES[d], s=solMinuts(y,mo,dd,42.2239,1.9713);
+  return {surt:s.surt, posta:s.posta, safe:s.posta-30, txt:dd+"/"+mo};
+}
+
+// ---------------- SOLELL / OBAGA ----------------
+function vessantTxt(d,p){
+  if (!ORIENTACIO || !p.tr) return "";
+  const o=ORIENTACIO.trams[d+":"+p.k]; if (!o) return "";
+  const parts=[["obaga","obaga"],["solell","solell"],["llevant","llevant"],["ponent","ponent"],["pla","pla"]].filter(([k])=>o[k]>=15).map(([k,n])=>`${n} ${o[k]} %`);
+  const glac = o.obaga>=40 ? ' <span class="tag">OBAGA: POSSIBLE GLAÇ</span>' : "";
+  return `Vessant: ${parts.join(" · ")}${glac}`;
+}
+
+// ---------------- PANTALLA ENCESA ----------------
+let wakeLock=null, wakeOn=false;
+async function demanaWake(){
+  try{ wakeLock=await navigator.wakeLock.request("screen"); wakeLock.addEventListener("release",()=>{ wakeLock=null; pintaWake(); }); }catch(e){ wakeLock=null; }
+  pintaWake();
+}
+function pintaWake(){ const b=$("#wakeBtn"); if(!b) return;
+  if (!("wakeLock" in navigator)){ b.textContent="Pantalla encesa: no disponible"; b.disabled=true; return; }
+  b.textContent = wakeOn ? (wakeLock?"Pantalla encesa ✓":"Pantalla encesa (en pausa)") : "Pantalla sempre encesa";
+  b.classList.toggle("on", wakeOn && !!wakeLock); }
+$("#wakeBtn").onclick=()=>{ wakeOn=!wakeOn; if (wakeOn) demanaWake(); else { if(wakeLock) wakeLock.release(); wakeLock=null; pintaWake(); } };
+document.addEventListener("visibilitychange",()=>{ if (wakeOn && document.visibilityState==="visible" && !wakeLock) demanaWake(); });
+</script>
+<script src="pla.js"></script>
+<script src="mapa.js"></script>
+<script src="meteo.js"></script>
+<script src="costa.js"></script>
+<script src="sinoptica.js"></script>
+<script src="camp.js"></script>
+<script>
+// ---------------- INIT ----------------
+if (store.get("light",false)) document.body.classList.add("light");
+$("#verTxt").textContent = "Versió de l'app: v24 (brúixola també als Chrome que demanen permís; v23: brúixola amb el mòbil pla; v22: brúixola activa amb el GPS: la fletxa del punt blau indica cap on mires també amb el mapa al nord; v21: sense botó de briefing; v20: criteris d'avaluació a «Què explicarem»; v19: botons Dia/Tancar fixos; v18: guió i briefing dins la pàgina, tecla enrere; v17: desplaçament amb el dit: franja sota el mapa, pantalles superposades i taules; v15: vista simple a «Ara»: pròxim punt, hora d'arribada, retard i llum; v14: guió «Què explicarem» i briefing d'una pantalla, text per dictar al 112 i compartir ubicació, caminada simulada al mode prova; v13: mapa girable, rumb cap on vas i línia al destí; pestanya «Temps»: mapa del temps amb isòbares, anticiclons i depressions, fronts estimats, núvols, pluja i vent a 850 hPa, pressió segons l'altura, tipus de núvols i resum del cap de setmana; botó «Actualitzar meteo ara», plans B i C al mapa i per seguir-los, quadre «Falta»: km, desnivell, temps i arribada, guia d'interpretació per punts i temes, desnivells i horaris del reconeixement del 21/11, mapa ICGC offline, camins OSM, meteo Open-Meteo, llum calculada).";
+renderStatic(); pintaWake(); mapa.init(); meteo.init(); sino.init(); pla.init(); setDay(day); setInterval(tick, 15000);
+if ("serviceWorker" in navigator && (location.protocol === "https:" || location.hostname === "localhost")) {
+  navigator.serviceWorker.register("sw.js").then(function(reg){
+    reg.addEventListener("updatefound", function(){ var w=reg.installing; if(!w) return;
+      w.addEventListener("statechange", function(){ if (w.state==="installed" && navigator.serviceWorker.controller) mostraNova(); }); });
+  }).catch(function(){});
+  function mostraNova(){ if (document.getElementById("nova")) return; var d=document.createElement("div"); d.id="nova"; d.className="alert ok";
+    d.style.cssText="position:fixed;left:12px;right:12px;bottom:76px;z-index:40;display:flex;gap:10px;align-items:center";
+    d.innerHTML='<span style="flex:1">Hi ha una versió nova de l\'app.</span><button class="btn sm ac">Actualitzar</button>';
+    d.querySelector("button").onclick=function(){ location.reload(); }; document.body.appendChild(d); }
+}
+</script>
+</body>
+</html>
