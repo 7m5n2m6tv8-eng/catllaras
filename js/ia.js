@@ -385,9 +385,27 @@ RULES: Use ONLY the data provided (route, state, weather, verified answer). If d
   function aplicaClaude(ruta, ans, j) {
     const f = ruta.fitxa; if (j.resum) f.resum = j.resum; if (j.zona) f.zona = {...f.zona, ...j.zona}; if (j.riscos && j.riscos.length) f.riscos = j.riscos; if (j.briefing) f.briefing = j.briefing; if (j.planC) f.planC = j.planC;
     ans.forEach((an, d) => an.wpts.forEach(x => { const src = ruta.dies[d].wpts.find(y => y.id === x.id), p = (j.punts || []).find(y => y.codi === x.codi); if (!src || !p) return; if (p.explicar) src.explicar = p.explicar; if (p.pregunta) src.pregunta = p.pregunta; if (p.seguretat) src.seguretat = p.seguretat; const dc = (j.decisions || []).find(y => y.codi === x.codi); if (dc && dc.criteri) src.criteri = dc.criteri; }));
-    f.generat = {...f.generat, claude: true, model: MODEL};
+    if (!aplicaClaude.extern) f.generat = {...f.generat, claude: true, model: MODEL};
+  }
+  // ---------- Pont amb qualsevol IA de xat gratuïta (ChatGPT, Claude, Gemini, Grok…): copiar i enganxar ----------
+  function promptExtern(ruta, ans) {
+    const dades = {ruta: ruta.nom, estat: ans.map((an, d) => an ? estatText({ruta, an, d, fase: {txt: ""}, ara: 0}) : "").filter(Boolean), espais: (ruta.osm && ruta.osm.protegits || []).map(p => p.nom), senders: ruta.guia && ruta.guia.resums ? ruta.guia.resums.senders || "" : "", codis: ans.flatMap(a => a ? a.wpts.map(w => w.codi + " " + w.nom) : [])};
+    return `${CONEIXEMENT()}\n\nTASK: You are helping prepare the professional route sheet for this hike. Research what you know about the area (history, legends, archaeology, palaeontology, geology, flora, fauna, protected-area rules, access, risks) and write the texts in ${NOM_LANG[LANG]}. Do NOT change any figure (distances, times, cut-offs). If you are not sure of a fact, leave it out.\n\nROUTE DATA:\n${JSON.stringify(dades)}\n\nANSWER ONLY with one JSON object (no text before or after) with exactly these keys: ${JSON.stringify(ESQUEMA)}\n- "punts": one entry for EVERY point code listed in "codis", with "explicar" (2–4 sentences to tell the group), "pregunta" for the group and "seguretat" (empty if none).`;
+  }
+  function aplicaExtern(ruta, ans, text) {
+    const i = text.indexOf("{"), j = text.lastIndexOf("}"); if (i < 0 || j < i) throw new Error(t("No hi ha cap JSON a la resposta."));
+    let o; try { o = JSON.parse(text.slice(i, j + 1)); } catch (e) { throw new Error(t("La resposta no és un JSON vàlid: torna-la a demanar.")); }
+    if (typeof o !== "object" || !o) throw new Error(t("La resposta no és un JSON vàlid: torna-la a demanar."));
+    const net = v => typeof v === "string" ? v.slice(0, 2000) : "";
+    const j2 = {resum: net(o.resum), zona: o.zona && {descripcio: net(o.zona.descripcio), normativa: net(o.zona.normativa)}, briefing: net(o.briefing), planC: o.planC && {nom: net(o.planC.nom), descripcio: net(o.planC.descripcio)},
+      riscos: Array.isArray(o.riscos) ? o.riscos.slice(0, 12).map(r => ({risc: net(r.risc), on: net(r.on), mesura: net(r.mesura), llindar: net(r.llindar)})) : null,
+      punts: Array.isArray(o.punts) ? o.punts.map(p => ({codi: net(p.codi), explicar: net(p.explicar), pregunta: net(p.pregunta), seguretat: net(p.seguretat)})) : [], decisions: Array.isArray(o.decisions) ? o.decisions.map(d => ({codi: net(d.codi), criteri: net(d.criteri)})) : []};
+    if (!ruta.fitxa) ruta.fitxa = {};
+    aplicaClaude(ruta, ans, j2); ruta.fitxa.generat = {...ruta.fitxa.generat, extern: Date.now()}; delete ruta.fitxa.generat.claude;
+    return j2.punts.length;
   }
   return {
+    promptExtern, aplicaExtern,
     local, pregunta, generaFitxa, estatText, md, nomPla, paisDe, EMERG,
     font(fn) { fonts = fn; }, cfg: () => ({...cfg}), posaCfg(c) { cfg = {...cfg, ...c}; store.set("ia", cfg); sessioDisp = null; },
     dispDisponible, carregaLLM, llmCarregat: () => !!llm, oblida() { historial = []; },

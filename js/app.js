@@ -95,6 +95,7 @@ async function llegeixFitxers(files) {
 function rolDefecte(x, i, tots) {
   const s = (x.nom + " " + x.fitxer).toLowerCase();
   const m = s.match(/\b(?:pla|plan)\s*([bc])\s*(\d?)/) || s.match(/\b([bc])(\d)\b/) || x.nom.toLowerCase().match(/^\s*([bc])\d*\s*[·:\-–]/);
+  if (/\ba\s*\+|\bampliaci|\bextension|\berweiter/.test(s)) return "A+";
   if (m) return m[1].toUpperCase() === "C" ? "C" : "B";
   const dm = s.match(/\b(?:dia|day|etapa|d|tag|jour|stage)\s*(\d)/); if (dm) return "D" + dm[1];
   return "D" + (tots.filter((y, j) => j < i && !/^(B|C)/.test(rolDefecte(y, j, tots))).length + 1);
@@ -102,7 +103,7 @@ function rolDefecte(x, i, tots) {
 function obreImport() {
   const p = pendents, dema = isoSuma(isoAvui(), 1);
   const rols = p.tracks.map((x, i, a) => rolDefecte(x, i, a)), nd = Math.max(1, ...rols.filter(r => r[0] === "D").map(r => +r.slice(1)));
-  const opts = r => [...Array(Math.max(nd, 4)).keys()].map(k => `<option value="D${k + 1}" ${r === "D" + (k + 1) ? "selected" : ""}>${t("Dia {0}", k + 1)}</option>`).join("") + `<option value="B" ${r === "B" ? "selected" : ""}>${t("Pla B")}</option><option value="C" ${r === "C" ? "selected" : ""}>${t("Pla C")}</option><option value="X">${t("No fer servir")}</option>`;
+  const opts = r => [...Array(Math.max(nd, 4)).keys()].map(k => `<option value="D${k + 1}" ${r === "D" + (k + 1) ? "selected" : ""}>${t("Dia {0}", k + 1)}</option>`).join("") + `<option value="B" ${r === "B" ? "selected" : ""}>${t("Pla B")}</option><option value="C" ${r === "C" ? "selected" : ""}>${t("Pla C")}</option><option value="A+" ${r === "A+" ? "selected" : ""}>${t("Pla A+ (ampliació)")}</option><option value="X">${t("No fer servir")}</option>`;
   C("importCos").innerHTML = `<button class="btn sm ghost tanca" data-tanca="fImport">${svgI("x")}</button><h1 class="titol" style="font-size:21px">${t("Nova ruta")}</h1>
     <label class="camp">${t("Nom de la ruta")}<input type="text" id="imNom" value="${esc(p.nom)}"></label>
     <div class="g2"><label class="camp">${t("Data del primer dia")}<input type="date" id="imData" value="${dema}"></label><label class="camp">${t("Hora de sortida")}<input type="time" id="imHora" value="09:00"></label></div>
@@ -131,20 +132,23 @@ async function creaRuta() {
     if (best && best.dist < 300) ruta.dies[best.k].wpts.push({id: uid(), nom: esCodi && w.desc ? w.desc : w.nom, codiGpx: esCodi ? w.nom.trim() : null, lat: w.lat, lon: w.lon, ele: w.ele, cat: catDeNom(w.nom + " " + (w.desc || ""), w.tipus), tipus: "gpx", parada: 0, decisio: false, notes: esCodi ? "" : w.desc || ""});
   }
   let nb = 0;
-  p.tracks.forEach((x, i) => { const r = rols[i]; if (r !== "B" && r !== "C") return;
+  let na = 0;
+  p.tracks.forEach((x, i) => { const r = rols[i]; if (r !== "B" && r !== "C" && r !== "A+") return;
     let dia = 0, bd = 1e9; ruta.dies.forEach((y, k) => { const pr = motor.projecta(motor.prepara(y.pts).pts, x.pts[0][0], x.pts[0][1]); if (pr.dist < bd) { bd = pr.dist; dia = k; } });
-    const codi = r === "C" ? "C" : "B" + (++nb); ruta.plans.push({id: uid(), codi, tipus: r, nom: x.nom.replace(/^\s*(?:(?:pla|plan)\s*)?[bc]\d?\s*[·:\-–]\s*/i, "") || codi, dia, quan: "", pts: x.pts.map(q => [q[0], q[1], q[2]])}); });
+    const codi = r === "C" ? "C" : r === "A+" ? "A+" + (na++ ? na : "") : "B" + (++nb); ruta.plans.push({id: uid(), codi, tipus: r, nom: x.nom.replace(/^\s*(?:(?:pla|plan)\s*)?[bc]\d?\s*[·:\-–]\s*/i, "") || codi, dia, quan: "", pts: x.pts.map(q => [q[0], q[1], q[2]])}); });
   C("fImport").classList.remove("on");
   await db.desa(ruta); await carregaLlista(); await obre(ruta.id); await genera();
 }
 async function genera() {
   if (!R) return;
-  C("genPassos").innerHTML = ""; C("genOk").style.display = "none"; C("fGen").classList.add("on");
+  C("genPassos").innerHTML = ""; C("genOk").style.display = "none"; C("genDocs").style.display = "none"; C("fGen").classList.add("on");
   const pinta = log => { C("genPassos").innerHTML = log.map(([x, ok]) => `<li class="fila nw small">${svgI(ok ? "ok" : "info", `width:18px;height:18px;color:var(--${ok ? "ok" : "warn"})`)}<span>${esc(x)}</span></li>`).join(""); };
-  try { await ia.generaFitxa(R, analitzaRuta, pinta); } catch (e) { avis(e.message, "bad"); }
-  ANS = analitzaRuta(R); R.resum = motor.resumRuta(R, ANS.filter(Boolean)); await desa(); await carregaLlista();
+  let log = []; try { await ia.generaFitxa(R, analitzaRuta, l => { log = l; pinta(l); }); } catch (e) { avis(e.message, "bad"); }
+  ANS = analitzaRuta(R); R.resum = motor.resumRuta(R, ANS.filter(Boolean));
+  try { pinta([...log, [t("Preparant les fitxes del client i del guia (mapa, perfil i foto)…"), true]]); R.docs = await fitxes.prepara(R, ANS); pinta([...log, [t("Fitxes del client i del guia a punt (PDF)"), true]]); } catch (e) {}
+  await desa(); await carregaLlista();
   mapa.setRuta(R, ANS, D, true); mapa.setCob(R.cob && R.cob[D] || null); pintaTot();
-  C("genOk").style.display = ""; C("genOk").onclick = () => { C("fGen").classList.remove("on"); vesA("fitxa"); };
+  C("genDocs").style.display = ""; C("genOk").style.display = ""; C("genOk").onclick = () => { C("fGen").classList.remove("on"); vesA("fitxa"); };
 }
 async function exemple() {
   try { const r = await fetch("gpx/Lillet_Catllaras_Plans_A_B_C.gpx"); await llegeixFitxers([new File([await r.text()], "Catllaras_Plans_A_B_C.gpx")]); C("imNom").value = t("Travessa del Catllaràs (exemple)"); }
@@ -358,12 +362,35 @@ function pintaFitxa() {
   if (f.telefons) h += `<div class="card"><h2>${t("Telèfons")}</h2>${f.telefons.map(x => `<div class="fila nw" style="padding:6px 0;border-bottom:1px solid var(--line)"><span class="esp small"><b>${esc(x.nom)}</b><br><span class="xs mut">${esc(x.font || "")}</span></span><a class="btn sm" href="tel:${esc(String(x.tel).replace(/\s/g, ""))}">${esc(x.tel)}</a></div>`).join("")}</div>`;
   const fonts = [t("Track: GPX importat"), t("Temps: MIDE (FEDME) × ritme del grup"), t("Sol: càlcul astronòmic NOAA"), t("Relleu: Terrarium (Mapzen/AWS)")];
   if (R.osm) fonts.push("© OpenStreetMap contributors"); if (R.guia) fonts.push(...R.guia.fonts); if (R.cob) fonts.push("OpenCelliD (CC BY-SA)"); if (meteo.dades(R.id)) fonts.push("Open-Meteo");
-  h += `<div class="card"><h2>${t("Exportar")}</h2><div class="fila"><button class="btn sm" id="expPdf">${t("Fitxa PDF / imprimir")}</button><button class="btn sm" id="expGpx">${t("GPX (A + plans)")}</button><button class="btn sm" id="expJson">${t("Còpia de seguretat")}</button></div>
+  const cm = fitxes.comercial(R), ln = L => esc((L || []).join("\n"));
+  h += `<div class="card"><h2>${t("Fitxes PDF")}</h2><div class="fila"><button class="btn ac" data-doc="client">${t("Fitxa client (PDF)")}</button><button class="btn ac" data-doc="guia">${t("Fitxa del guia (PDF)")}</button><button class="btn sm ghost" id="expClient">${t("Enviar la fitxa al client")}</button><button class="btn sm ghost" id="expImg">${t("Refer mapa i foto")}</button></div>
+    <p class="xs mut">${R.docs ? t("Mapa, perfil i foto preparats el {0}: les fitxes es poden fer sense cobertura.", new Date(R.docs.ts).toLocaleString(LOCALE[LANG])) : t("Genera la ruta amb connexió per tenir el mapa i la foto a les fitxes.")} ${t("Al diàleg d'impressió, tria «Desar com a PDF».")}</p>
+    <details><summary class="small" style="color:var(--blue);font-weight:700">${t("Dades comercials de la fitxa")}</summary>
+      <div class="g3" style="margin-top:8px"><label class="camp">${t("Preu / persona (€)")}<input type="number" step="0.01" data-com="preu" value="${cm.preu || ""}"></label><label class="camp">IVA %<input type="number" data-com="iva" value="${cm.iva}"></label><label class="camp">${t("Grup màx.")}<input type="number" data-com="max" value="${cm.max}"></label></div>
+      <div class="g2"><label class="camp">${t("Hora de trobada")}<input type="time" data-com="horaTrobada" value="${esc(cm.horaTrobada)}"></label><label class="camp">${t("Punt de trobada")}<input type="text" data-com="trobada" value="${esc(cm.trobada)}"></label></div>
+      <div class="g3"><label class="camp">${t("Empresa")}<input type="text" data-com="empresa" value="${esc(cm.empresa)}"></label><label class="camp">${t("Guia")}<input type="text" data-com="guia" value="${esc(cm.guia)}"></label><label class="camp">${t("Telèfon del guia")}<input type="tel" data-com="tel" value="${esc(cm.tel)}"></label></div>
+      <label class="camp">${t("Titulació")}<input type="text" data-com="titulacio" value="${esc(cm.titulacio)}"></label>
+      <label class="camp">${t("Inclou (una línia per element)")}<textarea data-coml="inclou">${ln(cm.inclou)}</textarea></label>
+      <label class="camp">${t("No inclou")}<textarea data-coml="noInclou">${ln(cm.noInclou)}</textarea></label>
+      <label class="camp">${t("Condicions")}<textarea data-coml="condicions">${ln(cm.condicions)}</textarea></label>
+      <label class="camp">${t("Puntualitat")}<textarea data-com="puntualitat">${esc(cm.puntualitat)}</textarea></label>
+      <div class="fila"><button class="btn sm" id="comDesa">${t("Desar")}</button><button class="btn sm ghost" id="comDef">${t("Desar com a valors per defecte")}</button></div></details></div>
+    <div class="card"><h2>${t("Ajuda d'una IA de xat gratuïta")}</h2><p class="small" style="margin-top:0">${t("Fes servir el ChatGPT, Claude, Gemini o Grok que ja tinguis (gratuït, sense clau): copia la petició, enganxa-la al xat i torna aquí la resposta. Fita la valida i omple la fitxa.")}</p>
+      <div class="fila"><button class="btn sm" id="extCopia">1 · ${t("Copiar la petició")}</button>${[["ChatGPT", "https://chatgpt.com/"], ["Claude", "https://claude.ai/new"], ["Gemini", "https://gemini.google.com/app"], ["Grok", "https://grok.com/"]].map(([n, u]) => `<a class="btn sm ghost" href="${u}" target="_blank" rel="noopener">${n} ↗</a>`).join("")}</div>
+      <label class="camp" style="margin-top:8px">2 · ${t("Enganxa aquí la resposta de la IA")}<textarea id="extResp" placeholder="{ … }"></textarea></label><button class="btn sm ac" id="extAplica">3 · ${t("Aplicar a la fitxa")}</button></div>`;
+  h += `<div class="card"><h2>${t("Exportar")}</h2><div class="fila"><button class="btn sm" id="expGpx">${t("GPX (A + plans)")}</button><button class="btn sm" id="expJson">${t("Còpia de seguretat")}</button></div>
     <p class="xs mut" style="margin:10px 0 0">${t("Fonts")}: ${fonts.join(" · ")}. ${t("Els temps i els traçats proposats són estimacions: el guia els valida al terreny.")}</p></div>`;
   el.innerHTML = h;
   if (!perfilFitxa || perfilFitxa.cv !== C("fitxaPerfil")) { perfilFitxa = Perfil(C("fitxaPerfil"), m => mapa.marca(m)); perfilFitxa.cv = C("fitxaPerfil"); }
   perfilFitxa.posa(A);
-  C("expPdf").onclick = imprimeix; C("expGpx").onclick = exportaGpx; C("expJson").onclick = () => descarrega(nomArx(R.nom) + ".fita.json", JSON.stringify(R), "application/json");
+  C("expGpx").onclick = exportaGpx;
+  const llegeixCom = () => { const c = {...(R.com || {})}; $$("[data-com]", el).forEach(i => { c[i.dataset.com] = i.type === "number" ? +i.value || 0 : i.value.trim(); }); $$("[data-coml]", el).forEach(i => { c[i.dataset.coml] = i.value.split("\n").map(x => x.trim()).filter(Boolean); }); return c; };
+  C("comDesa").onclick = async () => { R.com = llegeixCom(); await desa(); avis(t("Desat")); };
+  C("comDef").onclick = async () => { const c = llegeixCom(); R.com = c; const {preu, iva, max, empresa, guia, tel, titulacio, inclou, noInclou, condicions, puntualitat} = c; store.set("comercial", {preu, iva, max, empresa, guia, tel, titulacio, inclou, noInclou, condicions, puntualitat}); await desa(); avis(t("Desat per a les rutes noves")); };
+  C("expClient").onclick = () => comparteixFitxer(nomArx(R.nom) + " - " + t("fitxa client") + ".html", fitxes.document(R.nom, fitxes.client(R, ANS)), "text/html");
+  C("expImg").onclick = async () => { C("expImg").disabled = true; avis(t("Preparant mapa, perfil i foto…")); try { R.docs = await fitxes.prepara(R, ANS); await desa(); avis(t("Fet")); } catch (e) { avis(e.message, "bad"); } pintaFitxa(); };
+  C("extCopia").onclick = () => { const p = ia.promptExtern(R, ANS); (navigator.clipboard ? navigator.clipboard.writeText(p) : Promise.reject()).then(() => avis(t("Petició copiada: enganxa-la al xat de la IA"))).catch(() => { C("extResp").value = p; avis(t("Copia el text del quadre i enganxa'l al xat"), "warn"); }); };
+  C("extAplica").onclick = async () => { try { const n = ia.aplicaExtern(R, ANS, C("extResp").value); await recalcula(); avis(t("Fitxa actualitzada amb la IA externa ({0} punts)", n)); } catch (e) { avis(e.message, "bad"); } }; C("expJson").onclick = () => descarrega(nomArx(R.nom) + ".fita.json", JSON.stringify(R), "application/json");
   C("afegPunt").onclick = afegeixPunt; C("fPla").onchange = importaPla;
 }
 function editaPunt(id) {
@@ -511,6 +538,8 @@ async function obreCapes() {
   const c = mapa.capa(), cob = R && R.cob && R.cob[D];
   C("capesCos").innerHTML = `<button class="btn sm ghost tanca" data-tanca="fCapes">${svgI("x")}</button><h1 class="titol" style="font-size:20px">${t("Mapa")}</h1>
     <div class="sec">${t("Capa base")}</div><div class="seg" style="flex-wrap:wrap">${Object.entries(mapa.CAPES).map(([k, v]) => `<button data-capa="${k}" class="${k === c ? "on" : ""}">${v.nom}</button>`).join("")}</div>
+    <div class="sec">${t("Opacitat del mapa base")}</div><input type="range" id="capOpac" min="0.3" max="1" step="0.05" value="${mapa.opac()}" style="width:100%">
+    <div class="sec">${t("Radar de pluja")}</div><div class="fila" style="margin-bottom:8px"><label class="fila small"><input type="checkbox" id="capRadar" ${mapa.radar() ? "checked" : ""} style="width:18px;height:18px"> ${t("Mostrar el radar (RainViewer, darrera imatge)")}</label><span class="xs mut" id="radarHora">${mapa.radar() ? new Date(mapa.radar().ts).toLocaleTimeString(LOCALE[LANG], {hour: "2-digit", minute: "2-digit"}) : ""}</span></div>
     <div class="sec">${t("Track")}</div><div class="seg"><button data-estil="pendent" class="${mapa.estil() === "pendent" ? "on" : ""}">${t("Per pendent")}</button><button data-estil="dia" class="${mapa.estil() !== "pendent" ? "on" : ""}">${t("Per dia")}</button></div>
     <div class="sec">${t("Cobertura mòbil")}</div><div class="fila" style="margin-bottom:8px">${cob ? `<button class="btn sm" id="capCob">${t("Mostrar / amagar")}</button>` : `<button class="btn sm" data-ves="sos">${t("Calcular a la pestanya 112")}</button>`}${R && an() && cobertura.aCatalunya(an().pts[0][0], an().pts[0][1]) ? `<label class="fila small"><input type="checkbox" id="capCat" ${mapa.cobCat() ? "checked" : ""} style="width:18px;height:18px"> ${t("112 Generalitat")}</label>` : ""}</div>
     <div class="llegenda" style="margin-bottom:12px"><span><i class="pend" style="background:#2e9d57"></i>&lt;8 %</span><span><i class="pend" style="background:#c8b400"></i>8–15 %</span><span><i class="pend" style="background:#e67e22"></i>15–25 %</span><span><i class="pend" style="background:#d63a2a"></i>25–35 %</span><span><i class="pend" style="background:#7a1d6e"></i>&gt;35 %</span><span>◆ ${t("decisió")}</span><span style="color:#e67e22">┅ ${t("pla B")}</span><span style="color:#e11d48">━ ${t("gravat")}</span></div>
@@ -523,6 +552,8 @@ async function obreCapes() {
   C("offBaixa").onclick = async () => { C("offBaixa").disabled = true; try { const r = await mapa.descarregaOffline((f, x) => { C("offProg").style.width = Math.round(f * 100 / x) + "%"; C("offEstat").textContent = t("Descarregant… {0}/{1}", f, x); }); if (R) await dem.precarrega(an().bbox); await est(); if (r && r.errs) avis(t("{0} teselles han fallat: torna-ho a provar", r.errs), "warn"); } catch (e) { avis(e.message, "bad"); } C("offBaixa").disabled = false; };
   if (C("capCob")) C("capCob").onclick = () => { const on = !mapa._cobOn; mapa._cobOn = on; mapa.setCob(on ? cob : null); };
   if (C("capCat")) C("capCat").onchange = e => mapa.posaCobCat(e.target.checked);
+  C("capOpac").oninput = e => mapa.posaOpac(+e.target.value);
+  C("capRadar").onchange = async e => { try { const r = await mapa.posaRadar(e.target.checked); C("radarHora").textContent = r ? new Date(r.ts).toLocaleTimeString(LOCALE[LANG], {hour: "2-digit", minute: "2-digit"}) : ""; } catch (x) { e.target.checked = false; avis(x.message, "bad"); } };
 }
 
 // ---------- Assistent ----------
@@ -595,7 +626,7 @@ function lliga() {
   C("btExemple").onclick = exemple;
   C("fCopia").onchange = async e => { const f = e.target.files[0]; if (!f) return; try { const r = JSON.parse(await f.text()); if (!r.dies) throw new Error(t("No és una còpia de Fita")); r.id = r.id || uid(); await db.desa(r); await carregaLlista(); await obre(r.id, "fitxa"); avis(t("Ruta restaurada")); } catch (er) { avis(er.message, "bad"); } };
   document.addEventListener("click", async e => {
-    const x = e.target.closest("[data-obre],[data-esborra],[data-copia],[data-dia],[data-pla],[data-hisom],[data-edita],[data-seguir],[data-treupla],[data-tanca],[data-ves],[data-genera],[data-capa],[data-estil],[data-tema],[data-llegeix],[data-llegeixtext]"); if (!x) return;
+    const x = e.target.closest("[data-obre],[data-esborra],[data-copia],[data-dia],[data-pla],[data-hisom],[data-edita],[data-seguir],[data-treupla],[data-tanca],[data-ves],[data-genera],[data-capa],[data-estil],[data-tema],[data-llegeix],[data-llegeixtext],[data-doc]"); if (!x) return;
     const ds = x.dataset;
     if (ds.obre) await obre(ds.obre, "ara");
     else if (ds.esborra) { if (confirm(t("Esborrar aquesta ruta del mòbil?"))) { await db.esborra(ds.esborra); if (R && R.id === ds.esborra) { R = null; ANS = []; store.del("rutaActiva"); mapa.setRuta(null, []); } await carregaLlista(); pintaTot(); } }
@@ -612,6 +643,7 @@ function lliga() {
     else if (ds.capa) { mapa.posaCapa(ds.capa); obreCapes(); }
     else if (ds.estil) { mapa.posaEstil(ds.estil); obreCapes(); }
     else if (ds.tema) { temaGuia = ds.tema; store.set("temaGuia", ds.tema); pintaGuia(); }
+    else if (ds.doc) { if (!R) return; const html = ds.doc === "client" ? fitxes.client(R, ANS) : fitxes.guia(R, ANS); fitxes.imprimeix(html); }
     else if (ds.llegeixtext) { const rs = R.guia && R.guia.resums && R.guia.resums[ds.llegeixtext]; if (rs) parla(rs.replace(/•/g, "")); }
     else if (ds.llegeix) { const w = an().wpts.find(y => y.id === ds.llegeix); if (w) parla([w.nom, w.explicar, w.pregunta].filter(Boolean).join(". ")); }
   });

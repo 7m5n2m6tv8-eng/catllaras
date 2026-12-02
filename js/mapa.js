@@ -19,6 +19,7 @@ const mapa = (() => {
   const lonOf = (x, z) => x / (256 * 2 ** z) * 360 - 180;
   const latOf = (y, z) => { const n = Math.PI - 2 * Math.PI * y / (256 * 2 ** z); return 180 / Math.PI * Math.atan(Math.sinh(n)); };
   // rotació: rot = graus que gira el mapa en sentit horari (0 = nord amunt). mode: nord | rumb (el rumb amunt) | lliure (girat a mà)
+  let radar = null, opac = store.get("opacMapa", 1);
   let rot = 0, cr = 1, sr = 0, mode = store.get("mapMode", "nord"), hdg = null, cob = null, cobCat = store.get("cobCat", false), llocs = null;
   const nrm = a => ((a % 360) + 540) % 360 - 180;
   function setRot(r) { rot = nrm(r); cr = Math.cos(rot * RAD); sr = Math.sin(rot * RAD); const b = $("#mNord"); if (b) b.querySelector("svg").style.transform = `rotate(${rot}deg)`; }
@@ -33,17 +34,17 @@ const mapa = (() => {
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.fillStyle = "#e9e6dc"; ctx.fillRect(0, 0, W, H);
     ctx.save(); ctx.translate(W / 2, H / 2); ctx.rotate(rot * RAD); ctx.translate(-W / 2, -H / 2);
-    pintaTeselles(); if (cobCat) pintaTeselles("cat112"); ctx.restore();
+    pintaTeselles(); if (cobCat) pintaTeselles("cat112"); if (radar) pintaTeselles("radar"); ctx.restore();
     pintaCob(); pintaRuta(); pintaRastre(); pintaGps(); pintaMarca(); pintaEscala();
   }
   function tile(c, z, x, y) {
     const k = c + "/" + z + "/" + x + "/" + y; let t = tiles.get(k);
-    if (!t) { t = {img: new Image(), ok: false}; t.img.onload = () => { t.ok = true; dibuixa(); }; t.img.onerror = () => { t.err = true; }; t.img.src = c === "cat112" ? cobertura.wmsCat(z, x, y) : urlTesela(c, z, x, y); tiles.set(k, t); if (tiles.size > 600) tiles.delete(tiles.keys().next().value); }
+    if (!t) { t = {img: new Image(), ok: false}; t.img.onload = () => { t.ok = true; dibuixa(); }; t.img.onerror = () => { t.err = true; }; t.img.src = c === "cat112" ? cobertura.wmsCat(z, x, y) : c === "radar" ? radar.url.replace("{z}", z).replace("{x}", x).replace("{y}", y) : urlTesela(c, z, x, y); tiles.set(k, t); if (tiles.size > 600) tiles.delete(tiles.keys().next().value); }
     return t;
   }
   function pintaTeselles(sobre) {
-    const c = sobre || capa || "otm", zt = Math.max(1, Math.min(sobre ? 17 : CAPES[c].max, Math.round(Z))), s = 2 ** (Z - zt) * 256, Rr = Math.hypot(W, H) / 2;
-    if (sobre) ctx.globalAlpha = .5;
+    const c = sobre || capa || "otm", zt = Math.max(1, Math.min(sobre === "radar" ? 7 : sobre ? 17 : CAPES[c].max, Math.round(Z))), s = 2 ** (Z - zt) * 256, Rr = Math.hypot(W, H) / 2;
+    ctx.globalAlpha = sobre === "radar" ? .7 : sobre ? .5 : opac;
     const x0 = wx(cLon, zt) - W / 2 / 2 ** (Z - zt), y0 = wy(cLat, zt) - H / 2 / 2 ** (Z - zt), sc = 2 ** (Z - zt);
     const tx0 = Math.floor((wx(cLon, zt) - Rr / sc) / 256), ty0 = Math.floor((wy(cLat, zt) - Rr / sc) / 256), tx1 = Math.floor((wx(cLon, zt) + Rr / sc) / 256), ty1 = Math.floor((wy(cLat, zt) + Rr / sc) / 256);
     for (let x = tx0; x <= tx1; x++) for (let y = ty0; y <= ty1; y++) {
@@ -74,7 +75,7 @@ const mapa = (() => {
     for (const p of R.plansCalc || []) {
       if (p.dia !== diaAct) continue;
       const act = plaAct && plaAct === p.codi, pts = p.pts || p.linia;
-      linia(pts, p.tipus === "C" ? "#2e7d32" : "#e67e22", act ? 5 : 3, p.pts && !p.linia ? (p.tipus === "C" ? [10, 4, 2, 4] : [10, 6]) : [3, 6], true);
+      linia(pts, p.tipus === "C" || p.tipus === "A+" ? "#2e7d32" : "#e67e22", act ? 5 : 3, p.pts && !p.linia ? (p.tipus === "C" ? [10, 4, 2, 4] : p.tipus === "A+" ? [2, 7] : [10, 6]) : [3, 6], true);
     }
     const an = ANS[diaAct]; if (!an) return;
     // track del dia
@@ -190,7 +191,15 @@ const mapa = (() => {
     setGps(p) { pos = p; aplicaRumb(); if (seguir && p) { cLat = p.lat; cLon = p.lon; } dibuixa(); },
     setRumb(h) { hdg = h; aplicaRumb(); dibuixa(); },
     mode: () => mode, posaMode, nord() { posaMode(mode === "nord" ? "rumb" : "nord"); },
-    setCob(c) { cob = c; dibuixa(); }, cobCat: () => cobCat, posaCobCat(v) { cobCat = v; store.set("cobCat", v); dibuixa(); },
+    setCob(c) { cob = c; dibuixa(); },
+    radar: () => radar, opac: () => opac, posaOpac(v) { opac = v; store.set("opacMapa", v); dibuixa(); },
+    async posaRadar(on) {
+      if (!on) { radar = null; dibuixa(); return null; }
+      const j = await fetch("https://api.rainviewer.com/public/weather-maps.json").then(r => r.json());
+      const f = (j.radar && j.radar.past || []).slice(-1)[0]; if (!f) throw new Error(t("Radar no disponible ara mateix"));
+      for (const k of [...tiles.keys()]) if (k.startsWith("radar/")) tiles.delete(k);
+      radar = {url: j.host + f.path + "/256/{z}/{x}/{y}/2/1_1.png", ts: f.time * 1000}; dibuixa(); return radar;
+    }, cobCat: () => cobCat, posaCobCat(v) { cobCat = v; store.set("cobCat", v); dibuixa(); },
     setRastre(r) { rastre = r; dibuixa(); },
     marca(m) { marcaM = m; dibuixa(); },
     encaixa() { if (ANS[diaAct]) encaixa(ANS[diaAct].bbox); },
