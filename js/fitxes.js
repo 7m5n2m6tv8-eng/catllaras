@@ -109,7 +109,7 @@ const fitxes = (() => {
   async function prepara(ruta, ans) {
     const docs = {ts: Date.now(), mapes: [], perfils: []};
     for (let d = 0; d < ans.length; d++) { if (!ans[d]) continue; try { docs.mapes[d] = await mapaEstatic(ruta, ans, d); } catch (e) { docs.mapes[d] = null; } docs.perfils[d] = perfilEstatic(ans[d]); }
-    try { docs.foto = await foto(ruta); } catch (e) {}
+    const fp = ruta.docs && ruta.docs.foto; if (fp && fp.propia) docs.foto = fp; else try { docs.foto = await foto(ruta); } catch (e) {}
     return docs;
   }
 
@@ -119,7 +119,7 @@ const fitxes = (() => {
   .cap.foto{min-height:170px;background-size:cover;background-position:center}.cap.foto::before{content:"";position:absolute;inset:0;background:linear-gradient(90deg,rgba(0,0,0,.7),rgba(0,0,0,.15))}.cap>*{position:relative}
   .cap .marca{font:800 9.5pt Arial;letter-spacing:.12em;text-transform:uppercase;color:#f3e6c6}.cap h1{font:800 22pt/1.1 Arial;margin:4px 0 6px}.cap .preu{position:absolute;right:20px;bottom:16px;text-align:right;font:800 18pt Arial}.cap .preu small{display:block;font:400 9pt Arial}
   .credit{font-size:7pt;color:#777;text-align:right;margin:2px 0 6px}
-  .kpis{display:grid;grid-template-columns:repeat(8,1fr);gap:5px;margin:8px 0}.kpis.k4{grid-template-columns:repeat(4,1fr)}.kpi{background:#f3efe4;border-radius:6px;padding:6px 7px;min-width:0}.kpi span{display:block;font-size:7.5pt;color:#57534e}.kpi b{display:block;font:800 10pt/1.15 Arial;overflow-wrap:anywhere}
+  .kpis{display:grid;grid-template-columns:repeat(8,1fr);gap:5px;margin:8px 0}.kpis.k4{grid-template-columns:repeat(4,1fr)}.kpi{background:#f3efe4;border-radius:6px;padding:6px 7px;min-width:0}.kpi span{display:block;font-size:7.5pt;color:#57534e}.kpi b{display:block;font:800 10pt/1.15 Arial;overflow-wrap:anywhere;white-space:normal;overflow:visible;text-overflow:clip}
   .caixa{border:1.5px solid #7f1d1d;border-radius:6px;padding:8px 10px;font-size:9pt}.caixa.av{border-color:#dc2626;background:#fef2f2}.g2{display:grid;grid-template-columns:1fr 1fr;gap:10px}.g3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:12px}
   h2{font:800 12.5pt Arial;color:#7f1d1d;border-bottom:2px solid #7f1d1d;margin:14px 0 6px;padding-bottom:2px;break-after:avoid}h3{break-after:avoid}.g3,.kpis,tr,figure,img{break-inside:avoid}h3{font:800 10.5pt Arial;color:#7f1d1d;margin:8px 0 4px;border-bottom:1px solid #d6cfc0}
   img.mapa{width:100%;border-radius:6px;border:1px solid #ccc;display:block}img.perfil{width:100%;display:block}ul{margin:2px 0;padding-left:16px}li{margin:1px 0}
@@ -129,7 +129,7 @@ const fitxes = (() => {
   const li = L => `<ul>${(L || []).map(x => `<li>${esc(x)}</li>`).join("")}</ul>`;
 
   // ---------- fitxa del client ----------
-  function client(ruta, ans) {
+  function client(ruta, ans, op = {}) {
     const c = comercial(ruta), s = motor.resumRuta(ruta, ans.filter(Boolean)), f = ruta.fitxa || {}, docs = ruta.docs || {}, a0 = ans[0], fo = docs.foto;
     const dur = ans.reduce((x, a) => x + (a ? a.arribada - a.sortida : 0), 0), parades = ans.reduce((x, a) => x + (a ? a.parades : 0), 0), ini = a0.wpts[0];
     const trob = c.puntTrobada || {lat: ini.lat, lon: ini.lon}, mx = ans.reduce((b, a) => a && (a.max ?? 0) > (b.ele ?? 0) ? a.wpts.reduce((q, w) => (w.ele ?? 0) > (q.ele ?? 0) ? w : q) : b, {ele: -1});
@@ -145,6 +145,7 @@ const fitxes = (() => {
       <div class="g3"><div><h3>${t("Inclou")}</h3>${li(c.inclou)}<h3>${t("No inclou")}</h3>${li(c.noInclou)}</div><div><h3>${t("Material personal")}</h3>${li((f.material && f.material.persona) || [])}</div><div><h3>${t("Menjar i aigua")}</h3>${li(menjar)}</div></div>
       <table style="margin-top:8px"><tr><td style="width:24mm;background:none"><b style="color:#7f1d1d">${t("Meteo")}</b></td><td style="background:none">${esc(met)}<br><span class="mut">${t("La revisarem abans de sortir: si el temps no acompanya, farem un pla alternatiu.")}</span></td></tr>
       ${c.preu ? `<tr><td style="background:none"><b style="color:#7f1d1d">${t("Preu i condicions")}</b></td><td style="background:none"><b>${t("{0} per persona, IVA inclòs (grup de fins a {1} persones).", eur(c.preu), c.max)}</b>${li(c.condicions)}</td></tr>` : `<tr><td style="background:none"><b style="color:#7f1d1d">${t("Condicions")}</b></td><td style="background:none">${li(c.condicions)}</td></tr>`}</table>
+      ${op.gpx ? `<p style="margin:10px 0"><a href="data:application/gpx+xml;base64,${b64(op.gpx)}" download="${esc(op.nomGpx || "ruta.gpx")}" style="font-weight:700;color:#7f1d1d">⤓ ${t("Descarregar el track (GPX) per al GPS o el mòbil")}</a></p>` : ""}
       <div class="peu"><b style="color:#c2410c">${t("Emergències")}: 112</b> · ${t("Guia")}: ${esc(c.guia || "—")}${c.tel ? " · " + esc(c.tel) : ""} · ${esc(c.empresa || "Fita")}</div>
       ${docs.mapes && docs.mapes[0] ? `<div class="xs mut" style="margin-top:4px">${esc(docs.mapes[0].atr)}</div>` : ""}</div>`;
   }
@@ -190,8 +191,23 @@ const fitxes = (() => {
       <p class="xs mut">${t("Generada amb Fita el {0}.", new Date().toLocaleString(LOCALE[LANG]))}</p></div>`;
     return h;
   }
+  const b64 = txt => { const b = new TextEncoder().encode(txt); let x = ""; for (let i = 0; i < b.length; i += 0x8000) x += String.fromCharCode.apply(null, b.subarray(i, i + 0x8000)); return btoa(x); };
+  // foto pròpia del guia per a la capçalera (es redueix a JPEG)
+  async function fotoPropia(fitxer, credit) {
+    const bm = await createImageBitmap(fitxer, {imageOrientation: "from-image"}).catch(() => null); if (!bm) throw new Error(t("No s'ha pogut llegir la imatge"));
+    const k = Math.min(1, 1600 / Math.max(bm.width, bm.height)), cv = document.createElement("canvas"); cv.width = Math.round(bm.width * k); cv.height = Math.round(bm.height * k);
+    const g = cv.getContext("2d"); g.fillStyle = "#fff"; g.fillRect(0, 0, cv.width, cv.height); g.drawImage(bm, 0, 0, cv.width, cv.height);
+    return {img: cv.toDataURL("image/jpeg", .82), credit: credit || "", propia: true};
+  }
+  // missatge curt per enviar al client per WhatsApp
+  function missatge(ruta, ans) {
+    const c = comercial(ruta), s = motor.resumRuta(ruta, ans.filter(Boolean)), a0 = ans[0];
+    return [`*${ruta.nom}*`, dataLlarga(ruta.dies[0].data), c.horaTrobada || c.trobada ? `${t("Trobada")}: ${[c.horaTrobada, c.trobada].filter(Boolean).join(" · ")}` : "",
+      `${fmtKm(s.dist)} · +${Math.round(s.up)} m · ${t("Nivell")}: ${nivell({...s, dies: ruta.dies.length})}`, a0 ? `${t("Durada aprox.")}: ${fmtDur(a0.arribada - a0.sortida)}` : "",
+      c.preu ? t("{0} per persona, IVA inclòs (grup de fins a {1} persones).", eur(c.preu), c.max) : "", c.puntualitat, c.guia ? `${t("Guia")}: ${c.guia}${c.tel ? " · " + c.tel : ""}` : ""].filter(Boolean).join("\n");
+  }
   // ---------- impressió (PDF) i compartir ----------
   function imprimeix(html) { const el = $("#imprimir"); el.innerHTML = `<style>${CSS}</style>` + html; setTimeout(() => window.print(), 300); }
   const document_ = (titol, html) => `<!DOCTYPE html><html lang="${LANG}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(titol)}</title><style>${CSS}body{padding:10px}</style></head><body>${html}</body></html>`;
-  return {DEF, comercial, nivell, compara, prepara, client, guia, imprimeix, document: document_};
+  return {DEF, comercial, nivell, compara, prepara, client, guia, imprimeix, document: document_, fotoPropia, missatge};
 })();

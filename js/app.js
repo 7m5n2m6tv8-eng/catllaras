@@ -363,7 +363,7 @@ function pintaFitxa() {
   const fonts = [t("Track: GPX importat"), t("Temps: MIDE (FEDME) × ritme del grup"), t("Sol: càlcul astronòmic NOAA"), t("Relleu: Terrarium (Mapzen/AWS)")];
   if (R.osm) fonts.push("© OpenStreetMap contributors"); if (R.guia) fonts.push(...R.guia.fonts); if (R.cob) fonts.push("OpenCelliD (CC BY-SA)"); if (meteo.dades(R.id)) fonts.push("Open-Meteo");
   const cm = fitxes.comercial(R), ln = L => esc((L || []).join("\n"));
-  h += `<div class="card"><h2>${t("Fitxes PDF")}</h2><div class="fila"><button class="btn ac" data-doc="client">${t("Fitxa client (PDF)")}</button><button class="btn ac" data-doc="guia">${t("Fitxa del guia (PDF)")}</button><button class="btn sm ghost" id="expClient">${t("Enviar la fitxa al client")}</button><button class="btn sm ghost" id="expImg">${t("Refer mapa i foto")}</button></div>
+  h += `<div class="card"><h2>${t("Fitxes PDF")}</h2><div class="fila"><button class="btn ac" data-doc="client">${t("Fitxa client (PDF)")}</button><button class="btn ac" data-doc="guia">${t("Fitxa del guia (PDF)")}</button><button class="btn sm ghost" id="expClient">${t("Enviar la fitxa al client")}</button><button class="btn sm ghost" id="expWa">WhatsApp</button><button class="btn sm ghost" id="expImg">${t("Refer mapa i foto")}</button><label class="btn sm ghost">${t("Foto pròpia")}<input type="file" id="expFoto" accept="image/*" hidden></label></div>
     <p class="xs mut">${R.docs ? t("Mapa, perfil i foto preparats el {0}: les fitxes es poden fer sense cobertura.", new Date(R.docs.ts).toLocaleString(LOCALE[LANG])) : t("Genera la ruta amb connexió per tenir el mapa i la foto a les fitxes.")} ${t("Al diàleg d'impressió, tria «Desar com a PDF».")}</p>
     <details><summary class="small" style="color:var(--blue);font-weight:700">${t("Dades comercials de la fitxa")}</summary>
       <div class="g3" style="margin-top:8px"><label class="camp">${t("Preu / persona (€)")}<input type="number" step="0.01" data-com="preu" value="${cm.preu || ""}"></label><label class="camp">IVA %<input type="number" data-com="iva" value="${cm.iva}"></label><label class="camp">${t("Grup màx.")}<input type="number" data-com="max" value="${cm.max}"></label></div>
@@ -387,7 +387,9 @@ function pintaFitxa() {
   const llegeixCom = () => { const c = {...(R.com || {})}; $$("[data-com]", el).forEach(i => { c[i.dataset.com] = i.type === "number" ? +i.value || 0 : i.value.trim(); }); $$("[data-coml]", el).forEach(i => { c[i.dataset.coml] = i.value.split("\n").map(x => x.trim()).filter(Boolean); }); return c; };
   C("comDesa").onclick = async () => { R.com = llegeixCom(); await desa(); avis(t("Desat")); };
   C("comDef").onclick = async () => { const c = llegeixCom(); R.com = c; const {preu, iva, max, empresa, guia, tel, titulacio, inclou, noInclou, condicions, puntualitat} = c; store.set("comercial", {preu, iva, max, empresa, guia, tel, titulacio, inclou, noInclou, condicions, puntualitat}); await desa(); avis(t("Desat per a les rutes noves")); };
-  C("expClient").onclick = () => comparteixFitxer(nomArx(R.nom) + " - " + t("fitxa client") + ".html", fitxes.document(R.nom, fitxes.client(R, ANS)), "text/html");
+  C("expClient").onclick = () => comparteixFitxer(nomArx(R.nom) + " - " + t("fitxa client") + ".html", fitxes.document(R.nom, fitxes.client(R, ANS, {gpx: textGpx(), nomGpx: nomArx(R.nom) + ".gpx"})), "text/html");
+  C("expWa").onclick = () => window.open("https://wa.me/?text=" + encodeURIComponent(fitxes.missatge(R, ANS)), "_blank", "noopener");
+  C("expFoto").onchange = async e => { const f = e.target.files[0]; if (!f) return; try { R.docs = {...(R.docs || {ts: Date.now(), mapes: [], perfils: []}), foto: await fitxes.fotoPropia(f, fitxes.comercial(R).empresa)}; await desa(); avis(t("Foto desada a les fitxes")); } catch (x) { avis(x.message, "bad"); } };
   C("expImg").onclick = async () => { C("expImg").disabled = true; avis(t("Preparant mapa, perfil i foto…")); try { R.docs = await fitxes.prepara(R, ANS); await desa(); avis(t("Fet")); } catch (e) { avis(e.message, "bad"); } pintaFitxa(); };
   C("extCopia").onclick = () => { const p = ia.promptExtern(R, ANS); (navigator.clipboard ? navigator.clipboard.writeText(p) : Promise.reject()).then(() => avis(t("Petició copiada: enganxa-la al xat de la IA"))).catch(() => { C("extResp").value = p; avis(t("Copia el text del quadre i enganxa'l al xat"), "warn"); }); };
   C("extAplica").onclick = async () => { try { const n = ia.aplicaExtern(R, ANS, C("extResp").value); await recalcula(); avis(t("Fitxa actualitzada amb la IA externa ({0} punts)", n)); } catch (e) { avis(e.message, "bad"); } }; C("expJson").onclick = () => descarrega(nomArx(R.nom) + ".fita.json", JSON.stringify(R), "application/json");
@@ -426,27 +428,11 @@ async function importaPla(e) {
     R.plans.push({id: uid(), codi: esC ? "C" : "B" + (nb + 1), tipus: esC ? "C" : "B", nom: x.nom || f.name, dia: D, quan: "", pts: x.pts.map(q => [q[0], q[1], q[2]])}); await recalcula(); avis(t("Pla afegit")); }
   catch (er) { avis(er.message, "bad"); }
 }
-function exportaGpx() {
+function exportaGpx() { comparteixFitxer(nomArx(R.nom) + ".gpx", textGpx(), "application/gpx+xml"); }
+function textGpx() {
   const tracks = R.dies.map((d, k) => ({nom: `${R.nom} · ${t("Dia {0}", k + 1)}`, pts: d.pts})).concat((R.plansCalc || []).filter(p => p.pts).map(p => ({nom: `${p.codi} · ${p.nom}`, pts: p.pts})));
   const wps = ANS.flatMap((a, k) => a ? a.wpts.map(w => ({nom: `${R.dies.length > 1 ? "D" + (k + 1) + " " : ""}${w.codi} ${w.nom}`, lat: w.lat, lon: w.lon, ele: w.ele, desc: `${fmtHora(w.t)}${w.decisio ? " · " + t("límit") + " " + fmtHora(w.limit) : ""}${w.notes ? " · " + w.notes : ""}`})) : []);
-  comparteixFitxer(nomArx(R.nom) + ".gpx", gpx.escriu(R.nom, tracks, wps), "application/gpx+xml");
-}
-function imprimeix() {
-  const f = R.fitxa || {}, s = R.resum || motor.resumRuta(R, ANS.filter(Boolean));
-  let h = `<h1>${esc(R.nom)}</h1><p>${dataLlarga(R.dies[0].data)} · ${fmtKm(s.dist)} · +${Math.round(s.up)}/−${Math.round(s.dn)} m · ${fmtDur(s.marxa)} · ×${fmtNum(R.ritme.factor, 2)} · MIDE ${s.esforc}</p>${f.resum ? `<p>${esc(f.resum)}</p>` : ""}`;
-  ANS.forEach((A, k) => { if (!A) return; h += `<h2>${t("Dia {0}", k + 1)} · ${dataLlarga(R.dies[k].data)} · ${fmtHora(A.sortida)} → ${fmtHora(A.arribada)} · ${t("posta")} ${fmtHora(A.posta)}</h2><table><tr><th>${t("Codi")}</th><th>${t("Punt")}</th><th>${t("Cota")}</th><th>km</th><th>${t("Hora")}</th><th>${t("Límit")}</th><th>${t("Tram següent")}</th><th>${t("Notes")}</th></tr>` +
-    A.wpts.map((w, i) => { const tr = A.trams[i]; return `<tr><td><b>${w.codi}</b></td><td>${esc(w.nom)}</td><td>${Math.round(w.ele ?? 0)}</td><td>${fmtNum(w.m / 1000, 2)}</td><td>${fmtHora(w.t)}</td><td>${w.decisio ? "<b>" + fmtHora(w.limit) + "</b>" + (w.plaB ? " → " + w.plaB : "") : ""}</td><td>${tr ? `${fmtNum(tr.dist / 1000, 2)} km · +${Math.round(tr.up)}/−${Math.round(tr.dn)} · ${fmtDur(tr.min)}` : ""}</td><td>${esc([w.criteri, w.seguretat, w.notes].filter(Boolean).join(" · "))}</td></tr>`; }).join("") + `</table>`; });
-  const pls = R.plansCalc || []; if (pls.length || f.planC) h += `<h2>${t("Plans B i C")}</h2><table>${pls.map(p => `<tr><td><b>${p.codi}</b></td><td>${t("Dia {0}", p.dia + 1)}</td><td>${p.desdeCodi || ""}</td><td>${esc(p.nom)} · ${fmtNum((p.dist || 0) / 1000, 1)} km · ${fmtDur(p.min)}</td></tr>`).join("")}${f.planC ? `<tr><td><b>C</b></td><td></td><td></td><td>${esc(f.planC.nom)}: ${esc(f.planC.descripcio)}</td></tr>` : ""}</table>`;
-  if (f.llindars) h += `<h2>${t("Llindars")}</h2><table>${f.llindars.map(l => `<tr><td>${esc(l.factor)}</td><td>${esc(l.llindar)}</td><td><b>${esc(l.pla)}</b></td></tr>`).join("")}</table>`;
-  if (f.riscos) h += `<h2>${t("Riscos")}</h2><table>${f.riscos.map(r => `<tr><td>${esc(r.risc)}</td><td>${esc(r.on)}</td><td>${esc(r.mesura)}</td><td>${esc(r.llindar)}</td></tr>`).join("")}</table>`;
-  if (R.cob) h += `<h2>${t("Cobertura mòbil estimada")}</h2><p>${R.cob.map((c, k) => c ? `${t("Dia {0}", k + 1)}: ${c.pct} %${c.trams.length ? " · " + t("Sense cobertura") + ": " + c.trams.map(x => x.de + "–" + x.a).join(", ") : ""}` : "").join("<br>")}</p>`;
-  h += `<h2>${t("Meteo")}</h2><p>${esc(ANS.map((A, k) => A ? meteo.resum(R, A, k) : "").join(" "))}</p>`;
-  if (f.material) h += `<h2>${t("Material")}</h2><p><b>${t("Grup (guia)")}:</b> ${f.material.grup.map(esc).join(", ")}</p><p><b>${t("Cada persona")}:</b> ${f.material.persona.map(esc).join(", ")}</p>`;
-  if (f.briefing) h += `<h2>${t("Briefing")}</h2><p>${ia.md(f.briefing)}</p>`;
-  if (f.telefons) h += `<h2>${t("Telèfons")}</h2><p>${f.telefons.map(x => esc(x.nom) + ": <b>" + esc(x.tel) + "</b>").join(" · ")}</p>`;
-  h += `<h2>${t("Coordenades dels punts")}</h2><table>${ANS.flatMap((A, k) => A ? A.wpts.map(w => { const u = utm(w.lat, w.lon); return `<tr><td>${R.dies.length > 1 ? "D" + (k + 1) + " " : ""}<b>${w.codi}</b></td><td>${esc(w.nom)}</td><td>${w.lat.toFixed(5)}, ${w.lon.toFixed(5)}</td><td>UTM ${u.zona} ${u.x} ${u.y}</td></tr>`; }) : []).join("")}</table>`;
-  h += `<p style="font-size:8pt;color:#555">Fita · ${new Date().toLocaleString(LOCALE[LANG])}. ${t("Els temps i els traçats proposats són estimacions: el guia els valida al terreny.")}</p>`;
-  C("imprimir").innerHTML = h; window.print();
+  return gpx.escriu(R.nom, tracks, wps);
 }
 
 // ---------- METEO ----------
@@ -545,7 +531,7 @@ async function obreCapes() {
     <div class="llegenda" style="margin-bottom:12px"><span><i class="pend" style="background:#2e9d57"></i>&lt;8 %</span><span><i class="pend" style="background:#c8b400"></i>8–15 %</span><span><i class="pend" style="background:#e67e22"></i>15–25 %</span><span><i class="pend" style="background:#d63a2a"></i>25–35 %</span><span><i class="pend" style="background:#7a1d6e"></i>&gt;35 %</span><span>◆ ${t("decisió")}</span><span style="color:#e67e22">┅ ${t("pla B")}</span><span style="color:#e11d48">━ ${t("gravat")}</span></div>
     <div class="sec">${t("Sense cobertura")}</div><div id="offEstat" class="small">${t("comprovant…")}</div><div class="prog"><b id="offProg"></b></div>
     <button class="btn ac ple" id="offBaixa">${svgI("desc")}${t("Descarregar el mapa de la ruta")}</button>
-    <p class="xs mut">${t("Zooms 12 a 16 al voltant dels tracks i dels plans, de la capa triada (ICGC, IGN o PNOA). Fes-ho amb wifi abans de sortir.")}</p><p class="xs mut">${esc(mapa.CAPES[c].atr)}</p>`;
+    <p class="xs mut">${t("Zooms 12 a 16 al voltant dels tracks i dels plans, de la capa triada (mapes oficials: ICGC, IGN, IGN França, swisstopo, basemap.at, TopPlus, Kartverket). Fes-ho amb wifi abans de sortir.")}</p><p class="xs mut">${esc(mapa.CAPES[c].atr)}</p>`;
   C("fCapes").classList.add("on");
   const est = async () => { estatOff = await mapa.estatOffline(); const pc = estatOff.total ? Math.round(estatOff.fetes * 100 / estatOff.total) : 0; C("offProg").style.width = pc + "%"; C("offEstat").innerHTML = estatOff.noOffline ? `<span class="warn">${t("Aquesta capa no es pot desar per anar sense cobertura.")}</span>` : estatOff.fetes >= estatOff.total ? `<b class="ok">${t("Mapa desat: {0} teselles.", estatOff.total)}</b>` : t("{0}/{1} teselles desades ({2} %).", estatOff.fetes, estatOff.total, pc); };
   est();
@@ -595,12 +581,12 @@ async function pintaEstatIA() {
 // ---------- Navegació ----------
 function vesA(v) {
   if (v === "mapaoff") { vesA("mapa"); obreCapes(); return; }
-  if (VISTA === "meteo" && v !== "meteo") temps.atura();
+  if (VISTA === "meteo" && v !== "meteo") { temps.atura(); fronts.atura(); }
   VISTA = v; store.set("vista", v);
   $$("#nav button").forEach(b => b.classList.toggle("on", b.dataset.v === v));
   $$(".vista").forEach(s => s.classList.toggle("on", s.id === "v-" + v));
   if (v === "mapa") mapa.mostra();
-  if (v === "fitxa") pintaFitxa(); if (v === "guia") pintaGuia(); if (v === "meteo") { pintaMeteo(); mostraTemps(); } if (v === "sos") pintaSos(); if (v === "rutes") pintaLlista(); if (v === "ara") pintaAra();
+  if (v === "fitxa") pintaFitxa(); if (v === "guia") pintaGuia(); if (v === "meteo") { pintaMeteo(); mostraTemps(); fronts.mostra(C("frCos")); } if (v === "sos") pintaSos(); if (v === "rutes") pintaLlista(); if (v === "ara") pintaAra();
   if (v !== "mapa") window.scrollTo(0, 0);
 }
 function pintaCap() {
@@ -643,7 +629,7 @@ function lliga() {
     else if (ds.capa) { mapa.posaCapa(ds.capa); obreCapes(); }
     else if (ds.estil) { mapa.posaEstil(ds.estil); obreCapes(); }
     else if (ds.tema) { temaGuia = ds.tema; store.set("temaGuia", ds.tema); pintaGuia(); }
-    else if (ds.doc) { if (!R) return; const html = ds.doc === "client" ? fitxes.client(R, ANS) : fitxes.guia(R, ANS); fitxes.imprimeix(html); }
+    else if (ds.doc) { if (!R || !ANS[0]) return avis(t("La ruta no té cap dia calculat."), "bad"); const html = ds.doc === "client" ? fitxes.client(R, ANS) : fitxes.guia(R, ANS); fitxes.imprimeix(html); }
     else if (ds.llegeixtext) { const rs = R.guia && R.guia.resums && R.guia.resums[ds.llegeixtext]; if (rs) parla(rs.replace(/•/g, "")); }
     else if (ds.llegeix) { const w = an().wpts.find(y => y.id === ds.llegeix); if (w) parla([w.nom, w.explicar, w.pregunta].filter(Boolean).join(". ")); }
   });

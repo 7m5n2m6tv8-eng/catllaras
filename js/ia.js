@@ -294,7 +294,7 @@ RULES: Use ONLY the data provided (route, state, weather, verified answer). If d
     pt: [["Emergència", "112", "Portugal"]]};
   function paisDe(lat, lon) {
     if (lat > 42.42 && lat < 42.66 && lon > 1.41 && lon < 1.79) return "ad";
-    if (lat > 45.8 && lat < 47.81 && lon > 5.95 && lon < 10.5) return "ch"; if (lat > 46.37 && lat < 49.02 && lon > 9.53 && lon < 17.17) return "at";
+    if (lat > 45.8 && lat < 47.81 && lon > 5.95 && lon < 10.5 && !(lat < 46.13 && lon < 7.05)) return "ch"; if (lat > 46.37 && lat < 49.02 && lon > 9.53 && lon < 17.17) return "at";
     if (lat > 36.6 && lat < 47.1 && lon > 6.6 && lon < 18.6 && !(lat > 43.7 && lon < 7.6)) return "it"; if (lat > 47.2 && lat < 55.1 && lon > 5.8 && lon < 15.1) return "de";
     if (lat > 42.33 && lon > -1.8 && lat < 51.1 && lon < 8.3 && !(lat < 43.3 && lon < 3.2 && lat < 42.85)) return lat < 42.85 && lon > 0.6 && lon < 3.2 ? "es" : (lat < 43.0 && lon < -1.4 ? "es" : "fr");
     if (lon < -6.2 && lat < 42.2 && lat > 36.9) return "pt"; return "es";

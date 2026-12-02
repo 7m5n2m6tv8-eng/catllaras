@@ -7,6 +7,12 @@ const mapa = (() => {
     icgc: {nom: "ICGC topogràfic", url: "https://geoserveis.icgc.cat/servei/catalunya/mapa-base/wmts/topografic/MON3857NW/{z}/{x}/{y}.png", max: 18, offline: true, atr: "© Institut Cartogràfic i Geològic de Catalunya (CC BY 4.0)"},
     ign: {nom: "IGN MTN (Espanya)", url: "https://www.ign.es/wmts/mapa-raster?SERVICE=WMTS&REQUEST=GetTile&VERSION=1.0.0&LAYER=MTN&STYLE=default&TILEMATRIXSET=GoogleMapsCompatible&TILEMATRIX={z}&TILEROW={y}&TILECOL={x}&FORMAT=image/jpeg", max: 17, offline: true, atr: "© Instituto Geográfico Nacional (CC BY 4.0)"},
     pnoa: {nom: "Ortofoto PNOA", url: "https://www.ign.es/wmts/pnoa-ma?SERVICE=WMTS&REQUEST=GetTile&VERSION=1.0.0&LAYER=OI.OrthoimageCoverage&STYLE=default&TILEMATRIXSET=GoogleMapsCompatible&TILEMATRIX={z}&TILEROW={y}&TILECOL={x}&FORMAT=image/jpeg", max: 19, offline: true, atr: "© PNOA · Instituto Geográfico Nacional (CC BY 4.0)"},
+    ignfr: {nom: "Plan IGN (França)", url: "https://data.geopf.fr/wmts?SERVICE=WMTS&REQUEST=GetTile&VERSION=1.0.0&LAYER=GEOGRAPHICALGRIDSYSTEMS.PLANIGNV2&STYLE=normal&FORMAT=image/png&TILEMATRIXSET=PM&TILEMATRIX={z}&TILEROW={y}&TILECOL={x}", max: 18, offline: true, atr: "© IGN France (Licence Ouverte Etalab)"},
+    swiss: {nom: "swisstopo (Suïssa)", url: "https://wmts.geo.admin.ch/1.0.0/ch.swisstopo.pixelkarte-farbe/default/current/3857/{z}/{x}/{y}.jpeg", max: 18, offline: true, atr: "© swisstopo"},
+    bmat: {nom: "basemap.at (Àustria)", url: "https://mapsneu.wien.gv.at/basemap/geolandbasemap/normal/google3857/{z}/{y}/{x}.png", max: 18, offline: true, atr: "© basemap.at (CC BY 4.0)"},
+    topplus: {nom: "TopPlusOpen (Alemanya i Europa)", url: "https://sgx.geodatenzentrum.de/wmts_topplus_open/tile/1.0.0/web/default/WEBMERCATOR/{z}/{y}/{x}.png", max: 18, offline: true, atr: "© BKG TopPlusOpen (dl-de/by-2-0)"},
+    kartv: {nom: "Kartverket (Noruega)", url: "https://cache.kartverket.no/v1/wmts/1.0.0/topo/default/webmercator/{z}/{y}/{x}.png", max: 18, offline: true, atr: "© Kartverket (CC BY 4.0)"},
+    esri: {nom: "Foto aèria Esri (món)", url: "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}", max: 18, offline: false, atr: "Foto © Esri, Maxar, Earthstar Geographics"},
     otm: {nom: "OpenTopoMap (món)", url: "https://tile.opentopomap.org/{z}/{x}/{y}.png", max: 17, offline: false, atr: "© OpenStreetMap contributors · SRTM · OpenTopoMap (CC BY-SA)"}
   };
   const CACHE = "fita-teselles-v1", TZ0 = 12, TZ1 = 16, BUF = {12: 2500, 13: 1600, 14: 900, 15: 500, 16: 300};
@@ -25,7 +31,15 @@ const mapa = (() => {
   function setRot(r) { rot = nrm(r); cr = Math.cos(rot * RAD); sr = Math.sin(rot * RAD); const b = $("#mNord"); if (b) b.querySelector("svg").style.transform = `rotate(${rot}deg)`; }
   const scr = (lat, lon) => { const dx = wx(lon, Z) - wx(cLon, Z), dy = wy(lat, Z) - wy(cLat, Z); return [W / 2 + dx * cr - dy * sr, H / 2 + dx * sr + dy * cr]; };
   const unrot = (dx, dy) => [dx * cr + dy * sr, -dx * sr + dy * cr];
-  const capaDefecte = bb => { const la = (bb.s + bb.n) / 2, lo = (bb.w + bb.e) / 2; if (la > 40.5 && la < 42.9 && lo > 0.15 && lo < 3.35) return "icgc"; if (la > 35.9 && la < 43.9 && lo > -9.5 && lo < 4.4) return "ign"; return "otm"; };
+  const capaDefecte = bb => {
+    const la = (bb.s + bb.n) / 2, lo = (bb.w + bb.e) / 2;
+    if (la > 57.9 && la < 71.5 && lo > 4.5 && lo < 12.4) return "kartv";
+    const p = typeof ia !== "undefined" ? ia.paisDe(la, lo) : "es";
+    if (p === "fr") return "ignfr"; if (p === "ch") return "swiss"; if (p === "at") return "bmat"; if (p === "de") return "topplus";
+    if (la > 40.5 && la < 42.9 && lo > 0.15 && lo < 3.35 || p === "ad") return "icgc";
+    if (p === "es" && la > 35.9 && la < 43.9 && lo > -9.5 && lo < 4.4) return "ign";
+    return la > 45 && la < 56 && lo > 2 && lo < 24 ? "topplus" : "otm";
+  };
   const urlTesela = (c, z, x, y) => CAPES[c].url.replace("{z}", z).replace("{x}", x).replace("{y}", y);
 
   function dibuixa() { if (!pendent) { pendent = true; requestAnimationFrame(pinta); } }
@@ -167,7 +181,7 @@ const mapa = (() => {
   }
   let baixant = false;
   async function descarregaOffline(prog) {
-    if (baixant || !R) return; const c = capa; if (!CAPES[c].offline) throw new Error("Aquesta capa no es pot desar (condicions d'ús). Tria ICGC o IGN.");
+    if (baixant || !R) return; const c = capa; if (!CAPES[c].offline) throw new Error(t("Aquesta capa no es pot desar (condicions d'ús). Tria un mapa oficial (ICGC, IGN, swisstopo…)."));
     if (!navigator.onLine) throw new Error("Cal connexió (millor wifi).");
     baixant = true;
     try { if (navigator.storage && navigator.storage.persist) await navigator.storage.persist(); } catch (e) {}

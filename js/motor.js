@@ -121,10 +121,10 @@ const motor = (() => {
     }
     // horari: sortida + temps de marxa + parades (min/h de marxa + parades fixes als punts)
     const sortida = toMin(dia.sortida || "09:00");
-    let t = sortida, marxa = 0, parades = 0;
+    let hh = sortida, marxa = 0, parades = 0;
     sobre.forEach((w, i) => {
-      if (i > 0) { const tr = trams[i - 1], pr = tr.min * (ritme.paradaH ?? 10) / 60; t += tr.min + pr; marxa += tr.min; parades += pr; }
-      w.t = t; w.par = +w.parada || 0; w.dep = t + w.par; t = w.dep; parades += w.par;
+      if (i > 0) { const tr = trams[i - 1], pr = tr.min * (ritme.paradaH ?? 10) / 60; hh += tr.min + pr; marxa += tr.min; parades += pr; }
+      w.t = hh; w.par = +w.parada || 0; w.dep = hh + w.par; hh = w.dep; parades += w.par;
     });
     const fi = sobre[sobre.length - 1];
     // llum: posta al punt més alt (o al final) el dia de la ruta
@@ -194,8 +194,8 @@ const motor = (() => {
     const f = ritme.factor || 1.2, pdz = (m0, m1) => { const i0 = idxDe(pts, m0), i1 = idxDe(pts, m1); return P.senseCota ? {up: 0, dn: 0} : desnivell(pts, i0, i1); };
     const llista = [{m: 0}, ...triats, {m: total}];
     for (let i = 0; i < llista.length - 1; i++) {
-      const a = llista[i].m, b = llista[i + 1].m, z = pdz(a, b), t = mide(b - a, z.up, z.dn, f);
-      if (t > CRIT.maxTram) { const n = Math.ceil(t / CRIT.maxTram); for (let k = 1; k < n; k++) { const m = a + (b - a) * k / n, p = puntA(pts, m); triats.push({m, cat: "descans", nom: t("Descans i reagrupament"), prio: 6, lat: p[0], lon: p[1], ele: p[2]}); } }
+      const a = llista[i].m, b = llista[i + 1].m, z = pdz(a, b), tm = mide(b - a, z.up, z.dn, f);
+      if (tm > CRIT.maxTram) { const n = Math.ceil(tm / CRIT.maxTram); for (let k = 1; k < n; k++) { const m = a + (b - a) * k / n, p = puntA(pts, m); triats.push({m, cat: "descans", nom: t("Descans i reagrupament"), prio: 6, lat: p[0], lon: p[1], ele: p[2]}); } }
     }
     triats.sort((a, b) => a.m - b.m);
     const circ = hav(pts[0][0], pts[0][1], pts[pts.length - 1][0], pts[pts.length - 1][1]) < 250;
