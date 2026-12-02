@@ -18,6 +18,7 @@ const seguiment = (() => {
   const ara = () => sim !== null ? sim : (() => { const d = new Date(); return d.getHours() * 60 + d.getMinutes() + d.getSeconds() / 60; })();
 
   function engega() {
+    engegaBruixola();
     if (!("geolocation" in navigator)) { avis("Aquest navegador no dona GPS", "bad"); return; }
     if (watchId !== null) return;
     watchId = navigator.geolocation.watchPosition(p => {
@@ -73,6 +74,22 @@ const seguiment = (() => {
     try { navigator.vibrate && navigator.vibrate([350, 150, 350, 150, 350]); } catch (e) {}
     try { const A = new (window.AudioContext || window.webkitAudioContext)(), o = A.createOscillator(), g = A.createGain(); o.frequency.value = 880; o.connect(g); g.connect(A.destination); g.gain.setValueAtTime(.25, A.currentTime); o.start(); o.stop(A.currentTime + .6); } catch (e) {}
   }
+  // ---------- brúixola ----------
+  let rumbB = null, brOn = false, ultimR = 0;
+  function onOri(e) {
+    let h = null;
+    if (e.webkitCompassHeading != null && isFinite(e.webkitCompassHeading)) h = e.webkitCompassHeading;
+    else if (e.absolute && e.alpha != null) h = 360 - e.alpha;
+    if (h == null) return;
+    const so = (screen.orientation && screen.orientation.angle) || window.orientation || 0; h = (h + so + 360) % 360;
+    rumbB = rumbB == null ? h : (rumbB + (((h - rumbB + 540) % 360) - 180) * .25 + 360) % 360; // suavitzat
+    const n = Date.now(); if (n - ultimR > 120) { ultimR = n; onCanvi("rumb"); }
+  }
+  async function engegaBruixola() { // s'ha de cridar des d'un toc (l'iPhone demana permís)
+    if (brOn) return true;
+    try { if (typeof DeviceOrientationEvent !== "undefined" && typeof DeviceOrientationEvent.requestPermission === "function") { const r = await DeviceOrientationEvent.requestPermission(); if (r !== "granted") return false; } } catch (e) { return false; }
+    window.addEventListener("deviceorientationabsolute", onOri, true); window.addEventListener("deviceorientation", onOri, true); brOn = true; return true;
+  }
   async function demanaWake() { try { wake = await navigator.wakeLock.request("screen"); wake.addEventListener("release", () => { wake = null; onCanvi("wake"); }); } catch (e) { wake = null; } onCanvi("wake"); }
   document.addEventListener("visibilitychange", () => { if (wakeOn && document.visibilityState === "visible" && !wake) demanaWake(); });
   function exportaGpx(ruta, d, an) {
@@ -80,7 +97,7 @@ const seguiment = (() => {
     return gpx.escriu(`${ruta.nom} · dia ${d + 1} · activitat real`, [{nom: "Activitat real", pts: rastre}], wps);
   }
   return {
-    obreRuta, engega, atura, calcula, estadistiques, exportaGpx, sona,
+    obreRuta, engega, atura, engegaBruixola, rumb: () => rumbB != null ? rumbB : (gps && gps.spd > .6 && gps.hdg != null ? gps.hdg : null), calcula, estadistiques, exportaGpx, sona,
     actiu: () => watchId !== null, gps: () => gps, rastre: () => rastre, gravant: () => gravant,
     grava(on) { gravant = on; if (on && gps) grava(gps); desa(); onCanvi("rec"); },
     esborraRastre() { rastre = []; gravant = false; desa(); onCanvi("rec"); },

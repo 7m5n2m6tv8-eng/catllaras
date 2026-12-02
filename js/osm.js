@@ -4,7 +4,7 @@
 // - Open-Meteo Elevation (Copernicus GLO-90): cota quan el GPX no en porta.
 "use strict";
 const osm = (() => {
-  const SERVIDORS = ["https://overpass-api.de/api/interpreter", "https://overpass.kumi.systems/api/interpreter"];
+  const SERVIDORS = ["https://overpass-api.de/api/interpreter", "https://overpass.private.coffee/api/interpreter", "https://overpass.kumi.systems/api/interpreter"];
   async function overpass(q) {
     let err;
     for (const s of SERVIDORS) {
@@ -19,32 +19,44 @@ const osm = (() => {
     return [s - dl, w - dn, n + dl, e + dn].map(v => v.toFixed(5)).join(",");
   }
   const catDe = t => t.natural === "peak" ? "cim" : t.natural === "saddle" || t.mountain_pass === "yes" ? "coll" : (t.natural === "spring" || t.amenity === "drinking_water") ? "font"
-    : (t.tourism === "alpine_hut" || t.tourism === "wilderness_hut" || t.amenity === "shelter") ? "refugi" : t.tourism === "viewpoint" ? "mirador" : t.place ? "poble" : null;
-  // Tot en una consulta: punts d'interès i vies amb vehicle (geometria simplificada a nodes)
-  async function enriqueix(totsPts) {
-    const bb = caixa(totsPts, 1500), bbA = caixa(totsPts, 2600);
-    const q = `[out:json][timeout:50];(
-      node["natural"~"^(peak|saddle|spring|cave_entrance)$"](${bb});node["mountain_pass"="yes"](${bb});node["amenity"~"^(drinking_water|shelter)$"](${bb});
+    : (t.tourism === "alpine_hut" || t.tourism === "wilderness_hut" || t.amenity === "shelter") ? "refugi" : t.tourism === "viewpoint" ? "mirador" : t.place ? "poble"
+    : t.geological === "palaeontological_site" ? "paleo" : /^(archaeological_site|tomb|menhir|dolmen)$/.test(t.historic || "") || t.site_type === "megalith" ? "arqueo"
+    : /^(castle|ruins|monument|memorial|church|monastery|tower|bridge|mine|wayside_cross|wayside_shrine|charcoal_pile|milestone|boundary_stone)$/.test(t.historic || "") || (t.amenity === "place_of_worship" && t.name) ? "historia"
+    : t.natural === "cave_entrance" ? "cova" : t.natural === "tree" && t.name ? "arbre" : t.natural === "waterfall" || t.waterway === "waterfall" ? "salt" : null;
+  const SAC = {hiking: 1, mountain_hiking: 2, demanding_mountain_hiking: 3, alpine_hiking: 4, demanding_alpine_hiking: 5, difficult_alpine_hiking: 6};
+  // codis de via: 0 carretera, 1 carrer o camí asfaltat, 2 pista, 3 sender, 4 escales
+  const viaDe = h => /^(primary|secondary|tertiary|trunk)(_link)?$/.test(h) ? 0 : /^(unclassified|residential|service|living_street|road)$/.test(h) ? 1 : h === "track" ? 2 : /^(path|footway|bridleway|cycleway|pedestrian)$/.test(h) ? 3 : h === "steps" ? 4 : -1;
+  const nomL = (t, lang) => t["name:" + lang] || t.name || t["name:ca"] || t["name:es"] || "";
+  // Tot en una consulta: llocs d'interès, patrimoni, xarxa de camins i vies (per als plans B), espais protegits i serveis d'emergència
+  async function enriqueix(totsPts, lang = "ca") {
+    const bb = caixa(totsPts, 1500), bbA = caixa(totsPts, 3000), bbS = caixa(totsPts, 15000);
+    const q = `[out:json][timeout:90];(
+      node["natural"~"^(peak|saddle|spring|cave_entrance|waterfall)$"](${bb});node["natural"="tree"]["name"](${bb});node["mountain_pass"="yes"](${bb});node["amenity"~"^(drinking_water|shelter)$"](${bb});
       node["tourism"~"^(alpine_hut|wilderness_hut|viewpoint)$"](${bb});way["tourism"~"^(alpine_hut|wilderness_hut)$"](${bb});node["place"~"^(village|hamlet|town|isolated_dwelling)$"](${bb});
+      nwr["historic"](${bb});nwr["geological"="palaeontological_site"](${bb});node["amenity"="place_of_worship"]["name"](${bb});
     );out center tags;
-    way["highway"~"^(primary|secondary|tertiary|unclassified|residential|service|track)$"](${bbA});out geom tags;`;
-    const j = await overpass(q), pois = [], accessos = [];
+    way["highway"~"^(primary|secondary|tertiary|unclassified|residential|service|track|path|footway|bridleway|steps)$"](${bbA});out geom tags;
+    nwr["boundary"="protected_area"](${bb});out tags center;nwr["leisure"="nature_reserve"](${bb});out tags center;
+    nwr["amenity"~"^(hospital|clinic|doctors|pharmacy|police)$"](${bbS});out center tags;nwr["emergency"~"^(ambulance_station|mountain_rescue)$"](${bbS});out center tags;`;
+    const j = await overpass(q), pois = [], accessos = [], xarxa = [], protegits = [], serveis = [];
     for (const el of j.elements || []) {
-      const t = el.tags || {};
-      if (el.type === "way" && t.highway) {
-        if (!el.geometry) continue;
-        const tipus = t.highway === "track" ? "pista" : "carretera";
-        if (tipus === "pista" && /^(grade4|grade5)$/.test(t.tracktype || "")) continue;
-        const g = el.geometry; for (let i = 0; i < g.length; i += Math.max(1, Math.floor(g.length / 12))) accessos.push({lat: g[i].lat, lon: g[i].lon, tipus, nom: t.name || t.ref || ""});
+      const t = el.tags || {}, lat = el.lat ?? (el.center && el.center.lat), lon = el.lon ?? (el.center && el.center.lon);
+      if (el.type === "way" && t.highway && el.geometry) {
+        const v = viaDe(t.highway); if (v < 0) continue;
+        const sac = SAC[t.sac_scale] || 0;
+        xarxa.push({v, sac, n: t.name || t.ref || "", vis: t.trail_visibility || "", g: el.geometry.map(p => [+p.lat.toFixed(6), +p.lon.toFixed(6)])});
+        if (v <= 1 || (v === 2 && !/^(grade4|grade5)$/.test(t.tracktype || ""))) { const g = el.geometry; for (let i = 0; i < g.length; i += Math.max(1, Math.floor(g.length / 12))) accessos.push({lat: g[i].lat, lon: g[i].lon, tipus: v === 2 ? "pista" : "carretera", nom: t.name || t.ref || ""}); }
         continue;
       }
-      const cat = catDe(t); if (!cat) continue;
-      const lat = el.lat ?? (el.center && el.center.lat), lon = el.lon ?? (el.center && el.center.lon); if (lat == null) continue;
-      pois.push({id: el.type + "/" + el.id, cat, nom: t.name || t["name:ca"] || t["name:es"] || "", lat, lon, ele: t.ele ? parseFloat(t.ele) : null, info: [t.description, t.drinking_water === "no" ? "aigua no potable" : "", t.capacity ? "capacitat " + t.capacity : ""].filter(Boolean).join(" · ")});
+      if (t.boundary === "protected_area" || t.leisure === "nature_reserve") { if (t.name) protegits.push({nom: nomL(t, lang), classe: t.protect_class || "", tipus: t.protection_title || t.designation || (t.leisure === "nature_reserve" ? "reserva natural" : ""), web: t.website || t.url || "", wikipedia: t.wikipedia || ""}); continue; }
+      if (t.amenity && /^(hospital|clinic|doctors|pharmacy|police)$/.test(t.amenity) || t.emergency) { if (lat != null) serveis.push({tipus: t.emergency || t.amenity, nom: nomL(t, lang) || t.operator || "", tel: t.phone || t["contact:phone"] || t["emergency:phone"] || "", lat, lon, lloc: t["addr:city"] || ""}); continue; }
+      const cat = catDe(t); if (!cat || lat == null) continue;
+      pois.push({id: el.type + "/" + el.id, cat, lloc: t.place || "", nom: nomL(t, lang), lat, lon, ele: t.ele ? parseFloat(t.ele) : null, tel: t.phone || t["contact:phone"] || "", wikipedia: t.wikipedia || "", wikidata: t.wikidata || "",
+        info: [t.description, t.inscription, t.heritage ? "patrimoni protegit" : "", t.start_date ? "(" + t.start_date + ")" : "", t.historic && t.historic !== "yes" ? t.historic.replace(/_/g, " ") : "", t.drinking_water === "no" ? "aigua no potable" : "", t.capacity ? "capacitat " + t.capacity : ""].filter(Boolean).join(" · ")});
     }
-    // poblacions també compten com a accés amb vehicle
-    for (const p of pois.filter(p => p.cat === "poble")) accessos.push({lat: p.lat, lon: p.lon, tipus: "poble", nom: p.nom});
-    return {pois, accessos, ts: Date.now(), font: "© OpenStreetMap contributors (ODbL)"};
+    for (const p of pois.filter(p => p.cat === "poble" && p.lloc !== "isolated_dwelling")) accessos.push({lat: p.lat, lon: p.lon, tipus: "poble", nom: p.nom});
+    const vistos = new Set();
+    return {pois, accessos, xarxa, protegits: protegits.filter(p => !vistos.has(p.nom) && vistos.add(p.nom)), serveis, ts: Date.now(), lang, font: "© OpenStreetMap contributors (ODbL)"};
   }
   // Articles de la Viquipèdia a prop dels punts (idioma ca). Una consulta per zona de ≤ 9 km (pocs accessos a l'API).
   async function viquipedia(punts, lang = "ca") {
@@ -79,5 +91,5 @@ const osm = (() => {
     for (let i = 0; i < out.length; i++) if (out[i][2] == null) { const a = Math.floor(i / pas) * pas, b = Math.min(out.length - 1, a + pas); out[i][2] = out[a][2] + ((out[b][2] ?? out[a][2]) - out[a][2]) * (i - a) / Math.max(1, b - a); }
     return out;
   }
-  return {enriqueix, viquipedia, cotes};
+  return {enriqueix, viquipedia, cotes, overpass};
 })();

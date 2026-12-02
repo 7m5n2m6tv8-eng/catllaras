@@ -1,398 +1,359 @@
-// Fita · IA integrada.
-// Tres motors, de més a menys disponible:
-//  1. Assistent local: sense connexió i gratuït. Respon amb les dades de la ruta, la posició i la meteo desada.
-//  2. IA del dispositiu (Prompt API de Chrome, Gemini Nano): gratuïta, si el navegador la porta.
-//  3. Claude (Anthropic): opcional, amb la clau d'API del guia desada només al mòbil (pagament per ús, sense subscripció).
-// I el generador de fitxes: a partir del GPX crea punts, horaris, límits, plans B, riscos, material, interpretació i briefing.
+// Fita · intel·ligència integrada.
+// El cervell principal és el SISTEMA EXPERT (expert.js, motor.js, guia.js, cobertura.js): gratuït, sense clau, en tots els idiomes.
+// Amb connexió consulta internet (OpenStreetMap, relleu, Wikipedia, iNaturalist, antenes, Open-Meteo) per crear la ruta amb precisió;
+// sense connexió treballa amb el que ja té desat.
+// Motors de conversa, per ordre: IA al mòbil (WebLLM, opcional, sense connexió) · IA del navegador (Chrome) · Claude (opcional, clau pròpia) · assistent local.
 "use strict";
 const ia = (() => {
-  const SDK_URL = "https://cdn.jsdelivr.net/npm/@anthropic-ai/sdk@1.8.0/+esm";
-  const MODEL = "claude-opus-5-5";
-  let cfg = Object.assign({motor: "auto", clau: "", web: false}, store.get("ia", {}));
-  let sdk = null, sessioDisp = null, historial = [];
+  const SDK_URL = "https://cdn.jsdelivr.net/npm/@anthropic-ai/sdk@1.8.0/+esm", MODEL = "claude-opus-5-5";
+  const WEBLLM_URL = "https://cdn.jsdelivr.net/npm/@mlc-ai/web-llm@0.2.88/+esm", LLM_MODEL = "Qwen3-1.7B-q4f16_1-MLC";
+  let cfg = Object.assign({motor: "auto", clau: "", web: false, llm: false}, store.get("ia", {}));
+  let sdk = null, sessioDisp = null, llm = null, llmCarregant = null, historial = [];
+  const NOM_LANG = {es: "Spanish", ca: "Catalan", fr: "French", de: "German", en: "English"};
 
-  // ---------- Coneixement de base ----------
-  // El que s'ha après de la fitxa del Catllaràs, de l'app d'en Sergi (criteris de plans B) i de les apps de referència
-  // (Wikiloc, TwoNav, Mapy, Windy, Meteoblue), més els estàndards del sector (MIDE de la FEDME, protocol PAS).
-  const CONEIXEMENT = `Ets l'assistent de Fita, l'app d'un guia de muntanya professional (TD2 de media montaña, senderisme i travesses amb clients). Parles com un company guia expert: frases curtes, accionables, sense farciment.
+  // ---------- Coneixement de base (per als models de llenguatge) ----------
+  const CONEIXEMENT = () => `You are the assistant inside Fita, the app of a professional mountain guide (hiking and trekking with clients, Spain and Europe). Talk like an expert fellow guide: short, actionable sentences. Always answer in ${NOM_LANG[LANG]}.
 
-CRITERIS DE TREBALL (apresos de fitxes reals i de guies en actiu):
-- Pla A amb hores límit als punts de decisió. L'hora límit és l'última hora de sortida d'aquell punt que permet arribar al final abans de l'hora objectiu o del «lloc segur» (posta del sol − 30 min), amb el ritme del grup i les parades.
-- Punts de decisió: just abans del tram exigent (pujada forta, cim, pas equipat, carena exposada), i a l'inici (A o C segons la meteo).
-- Plans B: entre 2 i 4 per dia, i només bons. Cada pla B resol un problema real (arribar tard a la llum, mal temps, una persona que no pot seguir, un pas que no es pot fer). Són sobretot retalls del pla A (saltar un bucle, un cim o el pas difícil) des de cruïlles clau. Al costat d'un poble o d'una carretera no cal pla B. Un refugi només quan som lluny de tot. Tornar enrere val si és millor que seguir (menys temps i no més desnivell). Una drecera ha d'estalviar com a mínim 30 min i el 20 % del temps. Res de camins poc transitats ni amb pendents de més del 60 %.
-- Pla C: activitat alternativa completa per a mal temps decidida a l'inici (circuit baix, curt i protegit, amb un taller formatiu).
-- Llindars habituals: vent sostingut > 50 km/h o ratxes > 70 km/h a la carena → C abans de sortir, B en ruta; tempesta elèctrica → C i suspendre trams exposats; cota de neu o glaç per sota de la ruta → C; boira amb visibilitat < 100 m a la carena → B; fred al bivac < −5 °C sense material → C o B; hora límit superada → el B d'aquell punt.
-- Ritme: mètode MIDE (5 km/h en horitzontal, 400 m/h de pujada, 600 m/h de baixada) × factor del grup (1,0 experts; 1,2 estàndard; 1,35 iniciació o motxilla de bivac; 1,5 grup lent) + parades. Els temps són estimacions que el guia valida al terreny.
-- Conducció: el guia obre i marca el ritme del més lent; hi ha un tancador; reagrupar a cada punt i a les cruïlles; recompte a l'inici, als punts de decisió i al final. Contacte extern avisat a la sortida i a l'arribada, amb una hora d'alerta.
-- Emergència (PAS): Protegir, Avisar (112 amb codi del punt, coordenades WGS84 i UTM, què ha passat, persones afectades), Socórrer. Ferit que no camina o hipotèrmia amb confusió: no baixar-lo a peu; abrigar, aïllar de terra i esperar el rescat.
-- Meteo: previsió a l'hora de pas de cada punt i a la seva cota (com Windy o Meteoblue), contrastant models; si els models no coincideixen, la previsió és poc fiable i cal més marge. Fonts oficials: Meteocat, AEMET (muntanya i avisos).
-- Interpretació: a cada punt, 2-4 frases que s'expliquen de peu i una pregunta per al grup; les llegendes s'expliquen com a llegendes.
-- Navegació (com TwoNav o Wikiloc): seguiment del track, alarma de fora de ruta, distància i hora d'arribada al pròxim punt i al final, gravació de l'activitat real per comparar-la amb la prevista.
+WORKING CRITERIA (learned from real route sheets and active guides):
+- Plan A with cut-off times at decision points. The cut-off is the latest time to leave that point and still arrive at the end before the target time or before the "safe time" (sunset − 30 min), with the group's pace and stops.
+- Decision points: right before the demanding section (steep climb, summit, equipped passage, exposed ridge) and at the start (A or C depending on weather).
+- Plan B: 2–4 per day, only good ones. Each solves a real problem (late for daylight, bad weather, someone who cannot continue, a passage that cannot be done). Mostly cut-offs of plan A from key junctions. No plan B next to a village or road. A hut only when far from everything. Going back is valid if better than continuing. A shortcut must save ≥ 30 min and ≥ 20 %. No little-used paths or slopes > 60 %.
+- Plan C: complete alternative for bad weather decided at the start (low, short, sheltered circuit with a training workshop).
+- Usual thresholds: sustained wind > 50 km/h or gusts > 70 km/h on ridges → C before leaving, B on route; thunderstorm → C, suspend exposed sections; snow or 0 °C level below the route → C; fog with visibility < 100 m on open ground → B; night < −5 °C without gear → C or B; cut-off exceeded → that point's B.
+- Pace: MIDE method (5 km/h flat, 400 m/h up, 600 m/h down) × group factor (1.0 experts; 1.2 standard; 1.35 beginners or bivouac pack; 1.5 slow) + stops. Times are estimates the guide validates.
+- Leading: guide in front at the pace of the slowest, a sweeper at the back, regroup at every point and junction, headcount at start, decisions and end. External contact informed at start and arrival, with an alert time.
+- Emergency (PAS): Protect, Alert (112 with point code, WGS84 and UTM coordinates, what happened, people affected), Help. Injured who cannot walk or hypothermia with confusion: do not walk them down; insulate, keep warm, wait for rescue.
+- Interpretation: at each point 2–4 sentences told standing and one question for the group; legends told as legends.
+RULES: Use ONLY the data provided (route, state, weather, verified answer). If data is missing, say what to check. Never invent phone numbers, rules, forecasts or times. Safety first; the final decision is always the guide's. Max 120 words unless asked. Use **bold** for the key figure or decision.`;
 
-REGLES:
-- Fes servir NOMÉS les dades que et passen (ruta, estat, meteo). Si una dada no hi és, digues «a confirmar» o què cal comprovar. Mai inventis telèfons, normativa, previsions ni horaris.
-- La seguretat va primer. La decisió final és sempre del guia: tu recomanes i justifiques amb dades.
-- Respon en l'idioma de la pregunta (català per defecte). Màxim 120 paraules si no et demanen més. Fes servir negretes per a la xifra o la decisió clau.`;
-
-  // ---------- Utilitats de text ----------
+  // ---------- Utilitats ----------
   const norm = s => String(s || "").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/[^\w\s:,.]/g, " ");
   const hi = (q, ks) => ks.some(k => q.includes(k));
   const md = t => esc(t).replace(/\*\*(.+?)\*\*/g, "<b>$1</b>").replace(/\n/g, "<br>");
-
-  // ---------- Context de l'app (el construeix app.js) ----------
-  let fonts = () => null; // app.estatIA
+  let fonts = () => null;
+  // noms dels plans en l'idioma actual
+  function nomPla(p) {
+    if (!p.auto) return p.nom;
+    if (p.tipus === "drecera") return t("Drecera de {0} a {1}", p.desdeCodi, p.finsCodi) + (p.vies && p.vies.noms && p.vies.noms[0] ? " · " + p.vies.noms[0] : "");
+    if (p.tipus === "acces") return t("Sortida a {0}", p.desti && p.desti.nom ? p.desti.nom : t(p.desti && p.desti.tipus === "poble" ? "poble" : "carretera")) + (p.vies && p.vies.noms && p.vies.noms[0] ? " · " + p.vies.noms[0] : "");
+    if (p.tipus === "tornada") return t("Tornar a l'inici des de {0}", p.desdeCodi);
+    if (p.tipus === "refugi") return t("Refugi: {0}", p.desti && p.desti.nom ? p.desti.nom : t("refugi proper"));
+    return p.nom || p.codi;
+  }
   function estatText(E) {
-    if (!E || !E.ruta) return "No hi ha cap ruta activa.";
+    if (!E || !E.ruta) return "No active route.";
     const {ruta, an, d, seg} = E, w = an.wpts, f = ruta.fitxa || {};
-    let s = `RUTA: ${ruta.nom}${ruta.zona ? " (" + ruta.zona + ")" : ""}. Dia ${d + 1}/${ruta.dies.length}: ${ruta.dies[d].nom || ""} · data ${ruta.dies[d].data} · sortida ${ruta.dies[d].sortida}.\n`;
-    s += `Total: ${fmtKm(an.total)} · +${Math.round(an.up)}/−${Math.round(an.dn)} m · cota ${an.min ?? "?"}–${an.max ?? "?"} m · marxa ${fmtDur(an.marxa)} · amb parades fins a les ${fmtHora(an.arribada)} · ritme ×${fmtNum(an.factor, 2)} · MIDE esforç ${an.esforc}.\n`;
-    s += `Llum: posta ${fmtHora(an.posta)}, lloc segur ${fmtHora(an.segur)}${ruta.dies[d].objectiu ? ", hora objectiu " + ruta.dies[d].objectiu : ""}. Marge previst: ${fmtDur(an.marge)}.\n`;
-    s += `PUNTS (codi · nom · cota · km · hora prevista · hora límit · decisió):\n` + w.map(x => `${x.codi} · ${x.nom} · ${Math.round(x.ele ?? 0)} m · ${fmtKm(x.m, 2)} · ${fmtHora(x.t)} · límit ${fmtHora(x.limit)}${x.decisio ? " · DECISIÓ" : ""}${x.notes ? " · " + x.notes : ""}`).join("\n") + "\n";
-    s += `TRAMS: ` + an.trams.map(t => `${t.de}→${t.a} ${fmtKm(t.dist, 2)} +${Math.round(t.up)}/−${Math.round(t.dn)} pend.màx ${Math.round(t.pendMax)} % ${fmtDur(t.min)}${t.nit ? " (NIT)" : ""}`).join("; ") + "\n";
-    const pls = (ruta.plansCalc || []).filter(p => p.dia === d);
-    if (pls.length) s += `PLANS B/C: ` + pls.map(p => `${p.codi} ${p.nom} des de ${p.desdeCodi || "?"}: ${fmtKm(p.dist || 0)} ${fmtDur(p.min)}${p.quan ? " · quan: " + p.quan : ""}`).join("; ") + "\n";
-    if (f.llindars && f.llindars.length) s += `LLINDARS: ` + f.llindars.map(l => `${l.factor}: ${l.llindar} → ${l.pla}`).join("; ") + "\n";
-    if (f.riscos && f.riscos.length) s += `RISCOS: ` + f.riscos.map(r => `${r.risc} (${r.on}): ${r.mesura}; llindar ${r.llindar}`).join("; ") + "\n";
-    if (f.telefons && f.telefons.length) s += `TELÈFONS: ` + f.telefons.map(t => `${t.nom} ${t.tel}`).join("; ") + "\n";
-    s += `METEO: ${meteo.resum(ruta, an, d)}\n`;
-    s += `ARA: ${fmtHora(E.ara)} · fase: ${E.fase.txt}.`;
-    if (seg) {
-      if (seg.m != null) s += ` Posició al km ${fmtNum(seg.m / 1000, 2)}${seg.dist != null ? " (a " + Math.round(seg.dist) + " m del track)" : ""}; retard ${fmtDur(seg.retard)}.`;
-      if (seg.next) s += ` Pròxim punt ${seg.next.w.codi} ${seg.next.w.nom} a ${fmtKm(seg.next.dist, 2)}, arribada ${fmtHora(seg.next.eta)}.`;
-      if (seg.fi) s += ` Final a ${fmtKm(seg.fi.dist)}, arribada ${fmtHora(seg.fi.eta)}.`;
-      if (seg.gps) s += ` GPS ${seg.gps.lat.toFixed(5)}, ${seg.gps.lon.toFixed(5)} ±${Math.round(seg.gps.acc)} m.`;
-    }
-    if (E.pla) s += ` Seguint el pla ${E.pla}.`;
+    let s = `ROUTE: ${ruta.nom}. Day ${d + 1}/${ruta.dies.length}, date ${ruta.dies[d].data}, start ${ruta.dies[d].sortida}.\n`;
+    s += `Total ${fmtKm(an.total)} +${Math.round(an.up)}/−${Math.round(an.dn)} m, altitude ${an.min ?? "?"}–${an.max ?? "?"} m, walking ${fmtDur(an.marxa)}, arrival ${fmtHora(an.arribada)}, pace ×${an.factor}, MIDE effort ${an.esforc}.\n`;
+    s += `Sunset ${fmtHora(an.posta)}, safe time ${fmtHora(an.segur)}, margin ${fmtDur(an.marge)}.\n`;
+    s += `POINTS (code · name · alt · km · planned · cut-off): ` + w.map(x => `${x.codi} ${x.nom} ${Math.round(x.ele ?? 0)}m km${(x.m / 1000).toFixed(1)} ${fmtHora(x.t)}${x.decisio ? " cut-off " + fmtHora(x.limit) : ""}`).join("; ") + "\n";
+    s += `SECTIONS: ` + an.trams.map(t2 => `${t2.de}→${t2.a} ${(t2.dist / 1000).toFixed(1)}km +${Math.round(t2.up)}/−${Math.round(t2.dn)} max${Math.round(t2.pendMax)}% ${fmtDur(t2.min)}`).join("; ") + "\n";
+    const pls = (ruta.plansCalc || []).filter(p => p.dia === d); if (pls.length) s += `PLANS B/C: ` + pls.map(p => `${p.codi} ${nomPla(p)} from ${p.desdeCodi}: ${fmtKm(p.dist || 0)} ${fmtDur(p.min)}`).join("; ") + "\n";
+    if (f.llindars) s += `THRESHOLDS: ` + f.llindars.map(l => `${l.factor}: ${l.llindar} → ${l.pla}`).join("; ") + "\n";
+    if (ruta.cob && ruta.cob[d]) s += `MOBILE COVERAGE (estimated): ${ruta.cob[d].pct}% of route; without coverage: ${ruta.cob[d].trams.map(x => x.de + "–" + x.a).join(", ") || "none long"}.\n`;
+    s += `WEATHER: ${meteo.resum(ruta, an, d)}\nNOW ${fmtHora(E.ara)} · phase: ${E.fase.txt}.`;
+    if (seg && seg.m != null) s += ` Position km ${(seg.m / 1000).toFixed(2)}, delay ${fmtDur(seg.retard)}.${seg.next ? ` Next ${seg.next.w.codi} ${seg.next.w.nom} in ${fmtKm(seg.next.dist, 2)}, ETA ${fmtHora(seg.next.eta)}.` : ""}${seg.fi ? ` End in ${fmtKm(seg.fi.dist)}, ETA ${fmtHora(seg.fi.eta)}.` : ""}`;
     return s;
   }
 
-  // ---------- Motor local ----------
+  // ---------- Assistent local (sistema expert de conversa) ----------
+  const K = {
+    sortida: ["sortida", "salida", "sortim", "salimos", "depart", "abfahrt", "start", "start at"],
+    ordre: ["posa", "canvia", "pon", "cambia", "mets", "change", "set", "stell", "a les", "a las", "a ", "um "],
+    ritme: ["ritme", "ritmo", "rythme", "tempo", "pace", "factor"],
+    estat: ["com anem", "com va", "arribarem", "arribem", "arribada", "retard", "anem tard", "vamos", "llegamos", "llegada", "retraso", "quant falta", "cuanto falta", "eta", "on arrive", "retard", "combien", "wann kommen", "verspat", "ankunft", "how are we", "arrive", "late", "how long", "a quina hora arrib", "a que hora llegamos"],
+    seguent: ["proxim", "seguent", "siguiente", "proximo", "prochain", "suivant", "nachste", "next"],
+    plans: ["decisio", "decision", "limit", "pla b", "plan b", "plans b", "planes b", "alternativ", "escapator", "retirada", "abandon", "que fem si", "que hacemos si", "si plou", "si llueve", "s il pleut", "wenn es regnet", "what if", "if it rains", "lesio", "lesion", "blesse", "verletz", "injur", "notausstieg", "echappatoire"],
+    llum: ["posta", "fosc", "oscur", "llum", "luz", "noche", "frontal", "amanec", "coucher", "nuit", "lumiere", "sonnenuntergang", "dunkel", "licht", "sunset", "dark", "daylight", "headlamp", "sol "],
+    meteo: ["meteo", "temps", "tiempo", "vent", "viento", "pluja", "lluvia", "neu", "nieve", "fred", "frio", "tempesta", "tormenta", "boira", "niebla", "previsi", "calor", "pluie", "neige", "orage", "brouillard", "wetter", "regen", "schnee", "gewitter", "nebel", "wind", "weather", "rain", "snow", "storm", "fog"],
+    sos: ["112", "emergenc", "accident", "rescat", "rescate", "socor", "secours", "notfall", "rettung", "rescue", "coordenad", "coordonn", "koordinat", "coordinat", "on som", "donde estamos", "ou sommes", "wo sind", "where are we", "posicio", "ubicaci", "position", "standort"],
+    cob: ["cobertura", "couverture", "netz", "empfang", "coverage", "signal", "senyal", "senal", "mobil", "movil", "telefon"],
+    material: ["material", "motxilla", "mochila", "portar", "llevar", "equip", "sac a dos", "rucksack", "ausrust", "gear", "pack", "bring"],
+    riscos: ["risc", "riesgo", "perill", "peligro", "seguretat", "seguridad", "dificil", "dificultat", "dificultad", "exposat", "risque", "danger", "difficult", "risiko", "gefahr", "schwierig", "risk", "safety"],
+    explicar: ["explic", "interpret", "histor", "curiosit", "geolog", "flora", "fauna", "patrimon", "que hi ha", "que hay", "llegend", "leyend", "legend", "sage", "arqueo", "archeo", "archao", "paleo", "fossil", "animal", "planta", "plant", "pflanze", "tier", "oiseau", "ocell", "pajaro", "vogel", "bird"],
+    resum: ["briefing", "resum", "resumen", "resume", "zusammenfassung", "summary", "fitxa", "ficha", "fiche", "quants km", "cuantos km", "desnivell", "desnivel", "denivele", "hohenmeter", "elevation gain", "distancia", "distance", "durada", "duracion", "duree", "dauer", "duration", "mide"]
+  };
   function local(pregunta) {
-    const E = fonts(), q = norm(pregunta);
-    if (!E || !E.ruta) return {text: "Encara no hi ha cap ruta. Ves a **Rutes** i importa un GPX: jo en preparo la fitxa (punts, horaris, límits, plans B, riscos i briefing).", fonts: []};
-    const {ruta, an, d, seg} = E, w = an.wpts, f = ruta.fitxa || {}, out = [], F = new Set(["fitxa de la ruta"]);
-    const fi = w[w.length - 1];
-    // ordres d'edició
-    let m = q.match(/(sortida|salida|sortim|salimos)\D{0,12}(\d{1,2})[:.h ]?(\d{2})?/);
-    if (m && hi(q, ["posa", "canvia", "pon", "cambia", "a les", "a las"])) { const h = pad2(+m[2]) + ":" + pad2(+(m[3] || 0)); return {text: `Fet: sortida del dia ${d + 1} a les **${h}**. He recalculat l'horari i les hores límit.`, accio: {tipus: "sortida", valor: h}, fonts: []}; }
-    m = q.match(/(ritme|ritmo|factor)\D{0,10}(\d[.,]\d{1,2})/);
-    if (m) { const v = parseFloat(m[2].replace(",", ".")); if (v >= .7 && v <= 2) return {text: `Fet: factor de ritme **×${fmtNum(v, 2)}**. Horaris i límits recalculats.`, accio: {tipus: "factor", valor: v}, fonts: []}; }
-    const pc = q.match(/\bp\s?(\d{1,2})\b/);
-    if (pc) {
-      const x = w.find(y => y.codi === "P" + pc[1]);
-      if (x) { const i = w.indexOf(x), tr = an.trams[i];
-        out.push(`**${x.codi} · ${x.nom}** · ${Math.round(x.ele ?? 0)} m · km ${fmtNum(x.m / 1000, 2)}`);
-        out.push(`Hora prevista **${fmtHora(x.t)}**${x.par ? ` (parada ${x.par} min)` : ""} · límit ${fmtHora(x.limit)}${x.decisio ? " · **punt de decisió**" : ""}.`);
-        if (tr) out.push(`Tram següent ${tr.de}→${tr.a}: ${fmtKm(tr.dist, 2)}, +${Math.round(tr.up)}/−${Math.round(tr.dn)} m, pendent màx. ${Math.round(Math.abs(tr.pendMax))} %, ${fmtDur(tr.min)}.`);
-        if (x.seguretat) out.push("⚠ " + x.seguretat); if (x.explicar) out.push("Per explicar: " + x.explicar); if (x.pregunta) out.push("Pregunta: " + x.pregunta);
-        return {text: out.join("\n"), fonts: [...F]};
-      }
+    const E = fonts(), q = " " + norm(pregunta) + " ";
+    if (!E || !E.ruta) return {text: t("Encara no hi ha cap ruta. Importa un GPX i en preparo tota la fitxa: punts, horaris, límits, plans B, cobertura, meteo, interpretació i briefing."), fonts: []};
+    const {ruta, an, d, seg} = E, w = an.wpts, f = ruta.fitxa || {}, out = [], F = [t("fitxa de la ruta")];
+    let m = q.match(/(\d{1,2})[:.h](\d{2})/) || q.match(/\b(\d{1,2})\s?h\b/);
+    if (m && hi(q, K.sortida) && hi(q, K.ordre)) { const h = pad2(+m[1]) + ":" + pad2(+(m[2] || 0)); return {text: t("Fet: sortida del dia {0} a les **{1}**. He recalculat l'horari i les hores límit.", d + 1, h), accio: {tipus: "sortida", valor: h}, fonts: []}; }
+    m = q.match(/(\d[.,]\d{1,2})/);
+    if (m && hi(q, K.ritme)) { const v = parseFloat(m[1].replace(",", ".")); if (v >= .7 && v <= 2) return {text: t("Fet: ritme **×{0}**. Horaris i límits recalculats.", fmtNum(v, 2)), accio: {tipus: "factor", valor: v}, fonts: []}; }
+    const pc = q.match(/\bp\s?(\d{1,2}[a-z]?)\b/);
+    if (pc) { const x = w.find(y => y.codi.toLowerCase() === "p" + pc[1]); if (x) { const i = w.indexOf(x), tr = an.trams[i];
+      out.push(`**${x.codi} · ${x.nom}** · ${Math.round(x.ele ?? 0)} m · km ${fmtNum(x.m / 1000, 2)}`);
+      out.push(t("Hora prevista **{0}** · límit {1}", fmtHora(x.t), fmtHora(x.limit)) + (x.decisio ? " · **" + t("punt de decisió") + "**" : ""));
+      if (tr) out.push(t("Tram següent {0}→{1}: {2}, +{3}/−{4} m, pendent màx. {5} %, {6}.", tr.de, tr.a, fmtKm(tr.dist, 2), Math.round(tr.up), Math.round(tr.dn), Math.round(Math.abs(tr.pendMax)), fmtDur(tr.min)));
+      if (x.seguretat) out.push("⚠ " + x.seguretat); if (x.explicar) out.push(t("Per explicar") + ": " + x.explicar); if (x.pregunta) out.push(t("Pregunta") + ": " + x.pregunta);
+      return {text: out.join("\n"), fonts: F}; } }
+    if (hi(q, K.cob)) {
+      const c = ruta.cob && ruta.cob[d];
+      if (!c) return {text: t("Encara no he calculat la cobertura d'aquesta ruta: pestanya 112 → «Calcular la cobertura» (cal connexió una vegada)."), fonts: []};
+      out.push(t("Cobertura mòbil estimada al **{0} %** del recorregut.", c.pct));
+      if (c.trams.length) out.push(t("Sense cobertura") + ": " + c.trams.map(x => `${x.de}–${x.a} (${fmtKm(x.m1 - x.m0)})`).join(" · ") + ". " + t("Abans d'entrar-hi, avisa el contacte extern."));
+      if (seg && seg.gps) { const b = cobertura.mesProper(c, seg.gps.lat, seg.gps.lon); if (b) out.push(t("Cobertura més propera: a {0}, cap al {1}.", fmtKm(b.d, 2), cardinal(rumb(seg.gps.lat, seg.gps.lon, b.lat, b.lon)))); }
+      return {text: out.join("\n"), fonts: ["OpenCelliD", t("relleu")]};
     }
-    const estat = hi(q, ["com anem", "com va", "arribarem", "arribem", "arribada", "retard", "tard", "vamos", "llegamos", "llegada", "eta", "quant falta", "cuanto falta", "falta", "a quina hora arrib", "a que hora llegamos"]) && !hi(q, ["posta", "sol ", "fosc", "meteo", "vent", "pluja"]);
-    const seguent = hi(q, ["proxim", "seguent", "siguiente", "proximo", "next"]);
-    if (estat || seguent) {
-      if (E.fase.tipus !== "ruta" && !(seg && seg.m != null)) {
-        out.push(`${E.fase.txt}. Previsió del dia ${d + 1}: sortida **${fmtHora(an.sortida)}**, arribada **${fmtHora(an.arribada)}**, marge de llum ${fmtDur(an.marge)} (posta ${fmtHora(an.posta)}).`);
-        const dec = w.filter(x => x.decisio && x !== w[0]); if (dec.length) out.push("Decisions: " + dec.map(x => `${x.codi} abans de les ${fmtHora(x.limit)}`).join(" · ") + ".");
-      } else if (seg && seg.m != null) {
-        if (seg.next) out.push(`Pròxim: **${seg.next.w.codi} ${seg.next.w.nom}** a ${fmtKm(seg.next.dist, 2)} → arribada **${fmtHora(seg.next.eta)}** (prevista ${fmtHora(seg.next.w.t)}).`);
-        out.push(`Retard respecte al pla: **${seg.retard > 0 ? "+" : ""}${fmtDur(seg.retard)}**.`);
-        if (seg.fi) { const mg = an.segur - seg.fi.eta; out.push(`Final a ${fmtKm(seg.fi.dist)}: arribada **${fmtHora(seg.fi.eta)}**, ${mg < 0 ? "**" + fmtDur(-mg) + " després del lloc segur** → valora el pla B" : "marge de " + fmtDur(mg) + " de llum"}.`); }
-        F.add("posició GPS o última marca");
-      } else out.push("Activa el GPS o marca l'últim punt per on heu passat i et dic l'hora d'arribada.");
-      return {text: out.join("\n"), fonts: [...F]};
-    }
-    if (hi(q, ["decisio", "decision", "limit", "pla b", "plan b", "plans b", "planes b", "alternativ", "escapator", "retirada", "abandon", "que fem si", "que hacemos si", "si plou", "si llueve", "lesio", "lesion", "ferit lleu"])) {
+    if (hi(q, K.plans)) {
       const dec = w.filter(x => x.decisio), pend = seg && seg.m != null ? dec.filter(x => x.m > seg.m - 20) : dec;
-      if (pend.length) out.push("Punts de decisió: " + pend.map(x => `**${x.codi}** ${x.nom} (límit ${fmtHora(x.limit)})`).join(" · ") + ".");
+      if (pend.length) out.push(t("Punts de decisió") + ": " + pend.map(x => `**${x.codi}** ${x.nom} (${t("límit")} ${fmtHora(x.limit)})`).join(" · ") + ".");
       const pls = (ruta.plansCalc || []).filter(p => p.dia === d);
-      const clau = [["vent", "viento", "ratxa"], ["pluja", "plou", "lluvia", "llueve"], ["boira", "niebla"], ["lesi", "ferit", "herido", "cansat", "cansado"], ["tard", "retard", "llum", "luz"], ["neu", "nieve", "glac", "hielo"]];
-      const ll = (f.llindars || []).filter(l => clau.some(ks => hi(q, ks) && hi(norm(l.factor + " " + l.llindar), ks)));
+      const ll = (f.llindars || []).filter(l => [["vent", "viento", "wind", "ratxa"], ["pluja", "plou", "lluvia", "rain", "regen", "pluie"], ["boira", "niebla", "fog", "nebel", "brouillard"], ["neu", "nieve", "snow", "schnee", "neige", "glac", "hielo"]].some(ks => hi(q, ks) && hi(norm(l.factor + " " + l.llindar), ks)));
       if (ll.length) out.push(ll.map(l => `${l.factor}: ${l.llindar} → **${l.pla}**`).join("\n"));
-      if (pls.length) out.push(pls.map(p => `**${p.codi}** · ${p.nom}${p.desdeCodi ? " des de " + p.desdeCodi : ""}: ${fmtKm(p.dist || 0)}, ${fmtDur(p.min)}${p.quan ? ". Quan: " + p.quan : ""}${p.auto ? " (proposat, validar al terreny)" : ""}`).join("\n"));
-      else out.push("No hi ha plans B en aquest dia. A la fitxa pots generar-ne o importar-ne un GPX.");
-      if (hi(q, ["lesi", "ferit", "herido"])) out.push("Ferit que no camina o hipotèrmia amb confusió: **112**, no baixar-lo a peu. Abrigar i aïllar de terra.");
-      return {text: out.join("\n"), fonts: [...F]};
+      if (pls.length) out.push(pls.map(p => `**${p.codi}** · ${nomPla(p)}: ${fmtKm(p.dist || 0)}, ${fmtDur(p.min)}${p.guany ? " · " + t("estalvia {0}", fmtDur(p.guany)) : ""}${p.quan ? ". " + p.quan : ""}`).join("\n"));
+      else out.push(t("No hi ha plans B en aquest dia."));
+      if (hi(q, ["lesi", "ferit", "herido", "injur", "blesse", "verletz"])) out.push(t("Ferit que no camina o hipotèrmia amb confusió: **112**, no baixar-lo a peu. Abrigar i aïllar de terra."));
+      return {text: out.join("\n"), fonts: F};
     }
-    if (hi(q, ["sol", "posta", "fosc", "oscur", "llum", "luz", "nit", "noche", "frontal", "amanec", "surt"])) {
-      out.push(`Dia ${d + 1} (${dataLlarga(ruta.dies[d].data)}): surt el sol a les **${fmtHora(an.surt)}**, posta a les **${fmtHora(an.posta)}**; lloc segur a les **${fmtHora(an.segur)}**.`);
-      out.push(`Arribada prevista ${fmtHora(seg && seg.fi ? seg.fi.eta : an.arribada)}: ${an.marge < 0 ? "**sense marge de llum**, frontals i valorar B" : "marge de " + fmtDur(seg && seg.fi ? an.segur - seg.fi.eta : an.marge)}.`);
-      const nit = an.trams.filter(t => t.nit); if (nit.length) out.push("Trams amb risc de fer-se fosc: " + nit.map(t => t.de + "→" + t.a).join(", ") + ".");
-      return {text: out.join("\n"), fonts: ["càlcul astronòmic (NOAA)"]};
+    if (hi(q, K.llum)) {
+      out.push(t("Surt el sol a les **{0}**, posta a les **{1}**; lloc segur a les **{2}**.", fmtHora(an.surt), fmtHora(an.posta), fmtHora(an.segur)));
+      const eta = seg && seg.fi ? seg.fi.eta : an.arribada, mg = an.segur - eta;
+      out.push(t("Arribada prevista {0}: {1}.", fmtHora(eta), mg < 0 ? "**" + t("sense marge de llum") + "**" : t("marge de {0}", fmtDur(mg))));
+      return {text: out.join("\n"), fonts: ["NOAA"]};
     }
-    if (hi(q, ["meteo", "temps", "tiempo", "vent", "viento", "pluja", "lluvia", "neu", "nieve", "fred", "frio", "tempesta", "tormenta", "boira", "niebla", "previsi", "calor"])) {
+    if (hi(q, K.estat) || hi(q, K.seguent)) {
+      if (seg && seg.m != null) {
+        if (seg.next) out.push(t("Pròxim: **{0} {1}** a {2} → arribada **{3}** (prevista {4}).", seg.next.w.codi, seg.next.w.nom, fmtKm(seg.next.dist, 2), fmtHora(seg.next.eta), fmtHora(seg.next.w.t)));
+        out.push(t("Retard respecte al pla: **{0}**.", (seg.retard > 0 ? "+" : "") + fmtDur(seg.retard)));
+        if (seg.fi) { const mg = an.segur - seg.fi.eta; out.push(t("Final a {0}: arribada **{1}**, {2}.", fmtKm(seg.fi.dist), fmtHora(seg.fi.eta), mg < 0 ? "**" + t("{0} després del lloc segur", fmtDur(-mg)) + "** → " + t("valora el pla B") : t("marge de {0}", fmtDur(mg)))); }
+      } else {
+        out.push(t("Previsió del dia {0}: sortida **{1}**, arribada **{2}**, marge de llum {3}.", d + 1, fmtHora(an.sortida), fmtHora(an.arribada), fmtDur(an.marge)));
+        const dec = w.filter(x => x.decisio && x !== w[0]); if (dec.length) out.push(t("Decisions") + ": " + dec.map(x => `${x.codi} < ${fmtHora(x.limit)}`).join(" · "));
+      }
+      return {text: out.join("\n"), fonts: F};
+    }
+    if (hi(q, K.meteo)) {
       out.push(meteo.resum(ruta, an, d));
-      const fb = meteo.fiabilitat(ruta, an); if (fb) out.push(`Acord entre models (${fb.models.join(", ")}): fiabilitat **${fb.nivell}** (dispersió ${fmtNum(fb.dt, 1)} °C, ${Math.round(fb.dw)} km/h de ratxa).`);
-      const pp = meteo.perPunts(ruta, an, d); if (pp) { const pit = pp.filter(x => x.av.some(a => a[0] === "bad")); if (pit.length) out.push("Punts amb llindar superat: " + pit.map(x => x.w.codi + " (" + x.av.map(a => a[1]).join(", ") + ")").join("; ") + "."); }
-      out.push("Contrasta-ho amb Meteocat o AEMET muntanya abans de decidir.");
+      const fb = meteo.fiabilitat(ruta, an); if (fb) out.push(t("Acord entre models: fiabilitat **{0}**.", t(fb.nivell)));
+      const R2 = typeof temps !== "undefined" && temps.dades() ? temps.resum(an.pts[0][0], an.pts[0][1]) : null;
+      if (R2) { const c = R2.centres[0]; if (c) out.push(t("{0} de {1} hPa a {2} km cap al {3}.", t(c.t === "A" ? "Anticicló" : "Depressió"), c.v, Math.round(c.d), cardinal(c.b))); const fr = R2.fronts[0]; if (fr && fr.d < 500) out.push(t("Front {0} a {1} km cap al {2}.", t(fr.tipus), Math.round(fr.d), cardinal(fr.b))); }
+      out.push(t("Contrasta-ho amb el servei meteorològic oficial abans de decidir."));
       return {text: out.join("\n"), fonts: ["Open-Meteo"]};
     }
-    if (hi(q, ["112", "emergenc", "accident", "rescat", "rescate", "socor", "coordenad", "on som", "donde estamos", "posicio", "ubicaci"])) {
-      if (seg && seg.gps) { const u = utm(seg.gps.lat, seg.gps.lon); out.push(`Posició: **${seg.gps.lat.toFixed(5)}, ${seg.gps.lon.toFixed(5)}** (±${Math.round(seg.gps.acc)} m) · UTM ${u.zona} ${u.x} ${u.y}.`); }
-      else out.push("Activa el GPS a la pestanya 112 per tenir les coordenades.");
-      const near = seg && seg.gps ? w.reduce((b, x) => hav(seg.gps.lat, seg.gps.lon, x.lat, x.lon) < hav(seg.gps.lat, seg.gps.lon, b.lat, b.lon) ? x : b) : null;
-      if (near) out.push(`Punt més proper: **${near.codi} ${near.nom}**.`);
-      out.push("**P**rotegir el grup i la víctima · **A**visar al 112: on (codi i coordenades), què ha passat, quantes persones · **S**ocórrer: víctima calenta, telèfon lliure.");
-      return {text: out.join("\n"), fonts: [...F]};
+    if (hi(q, K.sos)) {
+      if (seg && seg.gps) { const u = utm(seg.gps.lat, seg.gps.lon); out.push(`**${seg.gps.lat.toFixed(5)}, ${seg.gps.lon.toFixed(5)}** (±${Math.round(seg.gps.acc)} m) · UTM ${u.zona} ${u.x} ${u.y}`); }
+      else out.push(t("Activa el GPS a la pestanya 112 per tenir les coordenades."));
+      out.push(t("**P**rotegir el grup i la víctima · **A**visar al 112: on, què ha passat, quantes persones · **S**ocórrer: víctima calenta, telèfon lliure."));
+      return {text: out.join("\n"), fonts: F};
     }
-    if (hi(q, ["material", "motxilla", "mochila", "portar", "llevar", "equip"])) {
-      const mt = f.material || {}; out.push("**Grup (guia):** " + (mt.grup || []).join(", ")); out.push("**Cada persona:** " + (mt.persona || []).join(", "));
-      return {text: out.join("\n"), fonts: [...F]};
-    }
-    if (hi(q, ["risc", "riesgo", "perill", "peligro", "seguretat", "seguridad", "dificil", "dificultat", "dificultad", "exposat"])) {
-      out.push((f.riscos || []).map(r => `**${r.risc}** (${r.on}): ${r.mesura}. Llindar: ${r.llindar}`).join("\n") || "Encara no hi ha matriu de riscos: genera la fitxa.");
-      const fort = an.trams.filter(t => Math.abs(t.pendMax) >= 30); if (fort.length) out.push("Trams amb pendent ≥ 30 %: " + fort.map(t => `${t.de}→${t.a} (${Math.round(Math.abs(t.pendMax))} %)`).join(", ") + ".");
-      return {text: out.join("\n"), fonts: [...F]};
-    }
-    if (hi(q, ["explic", "interpret", "histor", "curiosit", "geolog", "flora", "fauna", "patrimon", "que hi ha", "que hay"])) {
+    if (hi(q, K.material)) { const mt = f.material || {}; out.push("**" + t("Grup (guia)") + ":** " + (mt.grup || []).join(", ")); out.push("**" + t("Cada persona") + ":** " + (mt.persona || []).join(", ")); return {text: out.join("\n"), fonts: F}; }
+    if (hi(q, K.riscos)) { out.push((f.riscos || []).map(r => `**${r.risc}** (${r.on}): ${r.mesura}. ${t("Llindar")}: ${r.llindar}`).join("\n") || t("Encara no hi ha matriu de riscos: genera la fitxa.")); return {text: out.join("\n"), fonts: F}; }
+    if (hi(q, K.explicar)) {
+      const g = ruta.guia; let tema = null;
+      for (const [k, ks] of Object.entries({llegendes: ["llegend", "leyend", "legend", "sage"], arqueologia: ["arqueo", "archeo", "archao"], paleontologia: ["paleo", "fossil"], geologia: ["geolog"], flora: ["flora", "planta", "plant", "pflanze", "arbre", "arbol", "tree"], fauna: ["fauna", "animal", "ocell", "pajaro", "oiseau", "vogel", "bird", "tier"], historia: ["histor", "patrimon"]})) if (hi(q, ks)) tema = k;
+      if (g && tema && g.temes[tema] && g.temes[tema].length) { out.push(`**${t(tema)}**:`); g.temes[tema].slice(0, 4).forEach(x => out.push(`• **${x.titol}**: ${x.text}`)); return {text: out.join("\n"), fonts: g.fonts}; }
+      if (tema) return {text: g ? t("No s'ha trobat informació fiable d'aquest tema a la zona.") : t("Encara no hi ha guia d'interpretació. Genera-la amb connexió i quedarà desada per consultar-la sense cobertura."), fonts: g ? g.fonts : []};
       const x = seg && seg.next ? seg.next.w : w.find(y => y.explicar) || w[0];
-      out.push(`**${x.codi} · ${x.nom}**: ${x.explicar || "sense guió encara (genera la fitxa amb IA)."}`); if (x.pregunta) out.push("Pregunta per al grup: " + x.pregunta);
-      if (f.zona && f.zona.descripcio) out.push("Zona: " + f.zona.descripcio);
-      return {text: out.join("\n"), fonts: [...F, ...(ruta.wiki && ruta.wiki.length ? ["Viquipèdia"] : [])]};
+      out.push(`**${x.codi} · ${x.nom}**: ${x.explicar || guia.perExplicar(g, x) || t("sense guió encara: genera la fitxa amb connexió.")}`); if (x.pregunta) out.push(t("Pregunta per al grup") + ": " + x.pregunta);
+      return {text: out.join("\n"), fonts: g ? g.fonts : F};
     }
-    if (hi(q, ["briefing", "resum", "resumen", "fitxa", "ficha", "quants km", "cuantos km", "desnivell", "desnivel", "distancia", "durada", "duracion"])) {
-      out.push(f.briefing || `**${ruta.nom}** · ${fmtKm(an.total)} · +${Math.round(an.up)}/−${Math.round(an.dn)} m · ${fmtDur(an.marxa)} de marxa · sortida ${fmtHora(an.sortida)}, arribada ${fmtHora(an.arribada)}.`);
-      return {text: out.join("\n"), fonts: [...F]};
-    }
-    // cerca de text a la fitxa
-    const docs = [...w.map(x => [`${x.codi} ${x.nom}`, [x.notes, x.explicar, x.seguretat].filter(Boolean).join(" ")]), ...(f.riscos || []).map(r => [r.risc, `${r.on} ${r.mesura} ${r.llindar}`]), ...(f.zona ? [["Zona", f.zona.descripcio || ""]] : [])];
-    const paraules = q.split(/\s+/).filter(p => p.length > 3);
-    const pun = docs.map(([t, x]) => [t, x, paraules.filter(p => norm(t + " " + x).includes(p)).length]).filter(r => r[2] > 0).sort((a, b) => b[2] - a[2]);
-    if (pun.length) return {text: pun.slice(0, 2).map(r => `**${r[0]}**: ${r[1]}`).join("\n"), fonts: [...F]};
-    return {text: "Puc respondre (també sense cobertura): **com anem d'hora**, **pròxim punt**, **plans B i decisions**, **llum**, **meteo**, **112 i coordenades**, **material**, **riscos**, **què explicar**, informació d'un punt (p. ex. «P3») i ordres com «posa la sortida a les 8:30» o «ritme 1,35». Amb Claude o la IA del dispositiu, també preguntes lliures.", fonts: []};
+    if (hi(q, K.resum)) { out.push(f.briefing || `**${ruta.nom}** · ${fmtKm(an.total)} · +${Math.round(an.up)}/−${Math.round(an.dn)} m · ${fmtDur(an.marxa)}`); return {text: out.join("\n"), fonts: F}; }
+    // cerca de text
+    const docs = [...w.map(x => [`${x.codi} ${x.nom}`, [x.notes, x.explicar, x.seguretat].filter(Boolean).join(" ")]), ...(f.riscos || []).map(r => [r.risc, `${r.on} ${r.mesura} ${r.llindar}`]), ...(ruta.guia ? guia.TEMES.flatMap(k => ruta.guia.temes[k].map(x => [x.titol, x.text])) : [])];
+    const par = q.split(/\s+/).filter(p => p.length > 3), pun = docs.map(([a, b]) => [a, b, par.filter(p => norm(a + " " + b).includes(p)).length]).filter(r => r[2] > 0).sort((a, b) => b[2] - a[2]);
+    if (pun.length) return {text: pun.slice(0, 2).map(r => `**${r[0]}**: ${r[1]}`).join("\n"), fonts: F, cerca: true};
+    return {text: t("Puc respondre (també sense cobertura): com anem d'hora, pròxim punt, plans B i decisions, llum, meteo, cobertura, 112 i coordenades, material, riscos, què explicar (història, llegendes, flora, fauna…), un punt (p. ex. «P3») i ordres com «posa la sortida a les 8:30» o «ritme 1,35»."), fonts: [], ajuda: true};
   }
 
-  // ---------- IA del dispositiu (Chrome Prompt API) ----------
-  async function dispDisponible() {
-    try { if (!("LanguageModel" in self)) return "no"; const a = await LanguageModel.availability({expectedInputs: [{type: "text", languages: ["es", "en"]}], expectedOutputs: [{type: "text", languages: ["es"]}]}); return a; } catch (e) { return "no"; }
+  // ---------- IA al mòbil (WebLLM, sense connexió) ----------
+  async function carregaLLM(prog) {
+    if (llm) return llm; if (llmCarregant) return llmCarregant;
+    if (!("gpu" in navigator)) throw new Error(t("Aquest mòbil o navegador no té WebGPU."));
+    llmCarregant = (async () => { const w = await import(WEBLLM_URL); const e = await w.CreateMLCEngine(LLM_MODEL, {initProgressCallback: r => prog && prog(r.progress || 0, r.text || "")}); llm = e; cfg.llm = true; store.set("ia", cfg); return e; })();
+    try { return await llmCarregant; } catch (e) { llmCarregant = null; throw e; }
   }
-  async function preguntaDisp(pregunta, onDelta) {
-    if (!sessioDisp) sessioDisp = await LanguageModel.create({initialPrompts: [{role: "system", content: CONEIXEMENT}], expectedInputs: [{type: "text", languages: ["es", "en"]}], expectedOutputs: [{type: "text", languages: ["es"]}]});
-    const prompt = `ESTAT ACTUAL DE LA RUTA:\n${estatText(fonts())}\n\nPREGUNTA DEL GUIA: ${pregunta}`;
-    let acc = "";
-    const st = sessioDisp.promptStreaming(prompt);
-    for await (const ch of st) { acc = ch.startsWith(acc) && acc ? ch : acc + ch; onDelta && onDelta(acc); }
-    return acc;
+  async function preguntaLLM(pregunta, base, onDelta) {
+    const e = await carregaLLM();
+    const msgs = [{role: "system", content: CONEIXEMENT()}, ...historial.slice(-6), {role: "user", content: `${estatText(fonts())}\n\nVERIFIED ANSWER FROM THE APP (use these facts): ${base}\n\nGUIDE'S QUESTION: ${pregunta} /no_think`}];
+    let acc = ""; const st = await e.chat.completions.create({messages: msgs, stream: true, temperature: .3, max_tokens: 400});
+    for await (const ch of st) { acc += (ch.choices[0] && ch.choices[0].delta && ch.choices[0].delta.content) || ""; onDelta && onDelta(acc.replace(/<think>[\s\S]*?(<\/think>|$)/g, "").trim()); }
+    acc = acc.replace(/<think>[\s\S]*?<\/think>/g, "").trim(); historial.push({role: "user", content: pregunta}, {role: "assistant", content: acc}); return acc;
   }
-
-  // ---------- Claude ----------
-  async function client() {
-    if (!cfg.clau) throw new Error("Falta la clau d'API de Claude (Ajustos).");
-    if (!sdk) { const mod = await import(SDK_URL); sdk = mod.default || mod.Anthropic; }
-    return new sdk({apiKey: cfg.clau, dangerouslyAllowBrowser: true});
+  // ---------- IA del navegador (Chrome) ----------
+  async function dispDisponible() { try { if (!("LanguageModel" in self)) return "no"; return await LanguageModel.availability({expectedInputs: [{type: "text", languages: ["en"]}], expectedOutputs: [{type: "text", languages: [LANG === "ca" ? "es" : LANG]}]}); } catch (e) { return "no"; } }
+  async function preguntaDisp(pregunta, base, onDelta) {
+    if (!sessioDisp) sessioDisp = await LanguageModel.create({initialPrompts: [{role: "system", content: CONEIXEMENT()}]});
+    let acc = ""; for await (const ch of sessioDisp.promptStreaming(`${estatText(fonts())}\nVERIFIED ANSWER: ${base}\nQUESTION: ${pregunta}`)) { acc = ch.startsWith(acc) && acc ? ch : acc + ch; onDelta && onDelta(acc); } return acc;
   }
+  // ---------- Claude (opcional) ----------
+  async function client() { if (!cfg.clau) throw new Error(t("Falta la clau d'API de Claude.")); if (!sdk) { const mod = await import(SDK_URL); sdk = mod.default || mod.Anthropic; } return new sdk({apiKey: cfg.clau, dangerouslyAllowBrowser: true}); }
   async function preguntaClaude(pregunta, onDelta) {
-    const c = await client();
-    const msgs = [...historial.slice(-8), {role: "user", content: [{type: "text", text: `<estat_actual>\n${estatText(fonts())}\n</estat_actual>`}, {type: "text", text: pregunta}]}];
-    const stream = c.beta.messages.stream({
-      model: MODEL, max_tokens: 16000, betas: ["server-side-fallback-2026-07-01"], fallbacks: "default",
-      output_config: {effort: "low"},
-      system: [{type: "text", text: CONEIXEMENT, cache_control: {type: "ephemeral"}}],
-      messages: msgs
-    });
-    let acc = "";
-    for await (const ev of stream) if (ev.type === "content_block_delta" && ev.delta.type === "text_delta") { acc += ev.delta.text; onDelta && onDelta(acc); }
-    const fin = await stream.finalMessage();
-    if (fin.stop_reason === "refusal") throw new Error("Claude no ha pogut respondre aquesta pregunta.");
-    historial.push({role: "user", content: pregunta}, {role: "assistant", content: acc || "(sense resposta)"});
-    return acc;
+    const c = await client(), msgs = [...historial.slice(-8), {role: "user", content: [{type: "text", text: `<state>\n${estatText(fonts())}\n</state>`}, {type: "text", text: pregunta}]}];
+    const st = c.beta.messages.stream({model: MODEL, max_tokens: 16000, betas: ["server-side-fallback-2026-07-01"], fallbacks: "default", output_config: {effort: "low"}, system: [{type: "text", text: CONEIXEMENT(), cache_control: {type: "ephemeral"}}], messages: msgs});
+    let acc = ""; for await (const ev of st) if (ev.type === "content_block_delta" && ev.delta.type === "text_delta") { acc += ev.delta.text; onDelta && onDelta(acc); }
+    const fin = await st.finalMessage(); if (fin.stop_reason === "refusal") throw new Error("refusal");
+    historial.push({role: "user", content: pregunta}, {role: "assistant", content: acc || "-"}); return acc;
   }
-
-  // Tria del motor: Claude si hi ha clau i cobertura; si no, IA del dispositiu; si no, local.
   async function pregunta(q, onDelta) {
     const loc = local(q);
     if (loc.accio || cfg.motor === "local") return {...loc, motor: "local"};
-    if (cfg.clau && navigator.onLine && cfg.motor !== "dispositiu") {
-      try { const t = await preguntaClaude(q, onDelta); return {text: t, motor: "claude", fonts: ["Claude · dades de la ruta"]}; }
-      catch (e) { const r = local(q); return {...r, motor: "local", nota: "Claude no disponible (" + (e.message || e) + "): resposta local."}; }
-    }
-    if ((await dispDisponible()) === "available") {
-      try { const t = await preguntaDisp(q, onDelta); return {text: t, motor: "dispositiu", fonts: ["IA del dispositiu · dades de la ruta"]}; } catch (e) {}
-    }
+    const lliure = loc.ajuda || loc.cerca;
+    if (llm) { try { return {text: await preguntaLLM(q, loc.text, onDelta), motor: "mobil", fonts: loc.fonts}; } catch (e) {} }
+    if (cfg.clau && navigator.onLine && cfg.motor === "auto" && lliure) { try { return {text: await preguntaClaude(q, onDelta), motor: "claude", fonts: ["Claude"]}; } catch (e) {} }
+    if (lliure && (await dispDisponible()) === "available") { try { return {text: await preguntaDisp(q, loc.text, onDelta), motor: "dispositiu", fonts: loc.fonts}; } catch (e) {} }
     return {...loc, motor: "local"};
   }
 
-  // ---------- Generador de fitxes ----------
-  function mesDe(iso) { return +(iso || isoAvui()).split("-")[1]; }
+  // ---------- Fitxa (sistema expert) ----------
+  const mesDe = iso => +(iso || isoAvui()).split("-")[1];
   function fitxaLocal(ruta, ans) {
-    const an0 = ans[0], mes = mesDe(ruta.dies[0].data), hivern = [11, 12, 1, 2, 3].includes(mes), estiu = [6, 7, 8].includes(mes), multi = ruta.dies.length > 1;
+    const mes = mesDe(ruta.dies[0].data), hivern = [11, 12, 1, 2, 3].includes(mes), estiu = [6, 7, 8].includes(mes), multi = ruta.dies.length > 1;
     const maxAlt = Math.max(...ans.map(a => a.max ?? 0)), marxa = ans.reduce((s, a) => s + a.marxa, 0), pmax = Math.max(...ans.map(a => Math.abs(a.pendMax)));
-    const fonts = (ruta.osm && ruta.osm.pois || []).filter(p => p.cat === "font").length;
-    const riscos = [];
-    const margeMin = Math.min(...ans.map(a => a.marge));
-    if (margeMin < 60 || hivern) riscos.push({risc: "Poca llum", on: "Final de cada dia", mesura: "Sortida puntual, hores límit, frontals a mà", llindar: `Arribada prevista després de les ${fmtHora(Math.min(...ans.map(a => a.segur)))} → pla B`});
-    if (pmax >= 25) riscos.push({risc: "Relliscades i caigudes", on: ans.flatMap((a, d) => a.trams.filter(t => Math.abs(t.pendMax) >= 25).map(t => (multi ? "D" + (d + 1) + " " : "") + t.de + "→" + t.a)).slice(0, 6).join(", "), mesura: "Bastons, ritme lent, espaiar el grup a les baixades", llindar: "Terreny glaçat o mullat: variant o pla B"});
-    if (maxAlt > 1400 || hivern) riscos.push({risc: "Hipotèrmia i vent", on: `Carenes i punts alts (fins a ${Math.round(maxAlt)} m)`, mesura: "Capes seques, para-vent, beguda calenta, refugi previst", llindar: "Ratxes > 70 km/h o tremolor persistent: baixar o refugiar-se"});
-    if (estiu) riscos.push({risc: "Calor i tempestes de tarda", on: "Trams exposats al sol i carenes", mesura: "Sortida d'hora, 2–3 l d'aigua per persona, gorra", llindar: "Avís de tempesta o cúmuls creixent: escurçar per la sortida més propera"});
-    if (marxa > 360) riscos.push({risc: "Cansament", on: "Segona meitat de la ruta", mesura: "Parades curtes cada hora, menjar i aigua, vigilar el més lent", llindar: "Retard > 30 min en un punt de decisió: pla B"});
-    if (!fonts && marxa > 240) riscos.push({risc: "Manca d'aigua", on: "Tota la ruta (cap font a OpenStreetMap)", mesura: "Portar tota l'aigua des de l'inici", llindar: "Menys d'1 l per persona a mig camí: escurçar"});
-    riscos.push({risc: "Desorientació", on: "Cruïlles i zones obertes amb boira", mesura: "Mapa, brúixola i GPX offline; reagrupament a cada punt", llindar: "Visibilitat < 100 m en zona oberta: pla B"});
-    riscos.push({risc: "Lesió lleu", on: "Qualsevol punt", mesura: "Farmaciola, immobilització", llindar: "Camina: pla B més curt · no camina: abrigar i 112"});
+    const fonts = (ruta.osm && ruta.osm.pois || []).filter(p => p.cat === "font").length, riscos = [];
+    const obagaH = hivern && (ruta.dies.some(d => (d.vessants || []).some(v => v && v.obaga >= 40)));
+    if (Math.min(...ans.map(a => a.marge)) < 60 || hivern) riscos.push({risc: t("Poca llum"), on: t("Final de cada dia"), mesura: t("Sortida puntual, hores límit, frontals a mà"), llindar: t("Arribada prevista després del lloc segur → pla B")});
+    if (pmax >= 25) riscos.push({risc: t("Relliscades i caigudes"), on: ans.flatMap((a, d) => a.trams.filter(x => Math.abs(x.pendMax) >= 25).map(x => (multi ? "D" + (d + 1) + " " : "") + x.de + "→" + x.a)).slice(0, 6).join(", "), mesura: t("Bastons, ritme lent, espaiar el grup a les baixades"), llindar: t("Terreny glaçat o mullat: variant o pla B")});
+    if (obagaH) riscos.push({risc: t("Glaç a l'obaga"), on: ruta.dies.flatMap((d, k) => (d.vessants || []).map((v, i) => v && v.obaga >= 40 && ans[k] ? (multi ? "D" + (k + 1) + " " : "") + ans[k].trams[i].de + "→" + ans[k].trams[i].a : null).filter(Boolean)).slice(0, 6).join(", "), mesura: t("Microcrampons i pas curt; passar-hi a les hores centrals"), llindar: t("Placa de glaç contínua: no passar, pla B")});
+    if (maxAlt > 1400 || hivern) riscos.push({risc: t("Hipotèrmia i vent"), on: t("Carenes i punts alts (fins a {0} m)", Math.round(maxAlt)), mesura: t("Capes seques, para-vent, beguda calenta"), llindar: t("Ratxes > 70 km/h o tremolor persistent: baixar o refugiar-se")});
+    if (estiu) riscos.push({risc: t("Calor i tempestes de tarda"), on: t("Trams exposats al sol i carenes"), mesura: t("Sortida d'hora, 2–3 l d'aigua per persona"), llindar: t("Avís de tempesta o cúmuls creixent: escurçar")});
+    if (marxa > 360) riscos.push({risc: t("Cansament"), on: t("Segona meitat de la ruta"), mesura: t("Parades curtes cada hora, menjar i aigua"), llindar: t("Retard > 30 min en un punt de decisió: pla B")});
+    if (!fonts && marxa > 240) riscos.push({risc: t("Manca d'aigua"), on: t("Tota la ruta (cap font coneguda)"), mesura: t("Portar tota l'aigua des de l'inici"), llindar: t("Menys d'1 l per persona a mig camí: escurçar")});
+    const cobs = (ruta.cob || []).filter(Boolean); if (cobs.some(c => c.trams.length)) riscos.push({risc: t("Sense cobertura mòbil"), on: cobs.flatMap(c => c.trams.map(x => x.de + "–" + x.a)).slice(0, 5).join(", "), mesura: t("Avisar el contacte extern abans d'entrar-hi; hora d'alerta acordada"), llindar: t("Emergència sense senyal: anar al punt amb cobertura més proper")});
+    riscos.push({risc: t("Desorientació"), on: t("Cruïlles i zones obertes amb boira"), mesura: t("Mapa, brúixola i GPX offline; reagrupament a cada punt"), llindar: t("Visibilitat < 100 m en zona oberta: pla B")});
+    riscos.push({risc: t("Lesió lleu"), on: t("Qualsevol punt"), mesura: t("Farmaciola, immobilització"), llindar: t("Camina: pla B més curt · no camina: 112")});
     const llindars = [
-      {factor: "Vent a la carena", llindar: "> 50 km/h sostingut o ratxes > 70 km/h", pla: "C (abans de sortir) · B (en ruta)"},
-      {factor: "Tempesta elèctrica", llindar: "Qualsevol avís o tempesta propera", pla: "C i suspendre trams exposats"},
-      {factor: "Pluja", llindar: "Persistent o > 10 mm en 3 h", pla: "C · B en ruta"},
-      {factor: "Neu o glaç", llindar: `Cota de neu o 0 °C per sota de ${Math.round(maxAlt)} m`, pla: "C"},
-      {factor: "Boira", llindar: "Visibilitat < 100 m en zona oberta", pla: "B"},
-      {factor: "Horari", llindar: "Hora límit superada en un punt de decisió", pla: "El B d'aquell punt"}];
-    if (multi) llindars.push({factor: "Fred a la nit", llindar: "Mínima < −5 °C sense material adequat", pla: "C o B"});
-    const grup = ["Farmaciola", "Manta tèrmica i sac d'emergència", "Mapa, brúixola i altímetre", "Mòbil amb la ruta i el mapa offline", "Bateria externa", "Frontal de recanvi", "Xiulet", "Ganivet o multieina"];
-    if (pmax >= 45) grup.push("Corda auxiliar de 30 m, bagues i mosquetons (pas delicat)");
-    if (hivern && maxAlt > 1300) grup.push("Microcrampons de recanvi");
-    const persona = ["Motxilla de 25–35 l", "Calçat de muntanya trencat", "Capes: tèrmica, folre polar, jaqueta impermeable", "Gorro i guants", "Frontal", `Aigua (${estiu ? "2–3" : "1,5–2"} l)`, "Menjar i picar", "Protecció solar i ulleres", "Bastons (recomanats)", "DNI i targeta sanitària"];
-    if (multi) persona.push("Sac de dormir adequat a la mínima prevista", "Màrfega", "Fogonet i menjar del vespre");
-    // interpretació bàsica: Viquipèdia a prop de cada punt i pregunta per tipus
-    const PREG = {cim: "Quins cims i valls reconeixeu des d'aquí? Com ens orientem amb el mapa?", coll: "Per què creieu que els camins històrics passen per aquest coll?", font: "D'on ve l'aigua d'aquesta font i per què no sempre és potable?",
-      refugi: "Qui manté aquest refugi i quines normes hi ha?", mirador: "Què ha modelat aquest paisatge: l'aigua, el gel o les persones?", poble: "De què vivia aquest poble fa cent anys?", pujada: "Com regulem el ritme en una pujada llarga?", descans: "Com ens trobem? Mengem i bevem una mica."};
+      {factor: t("Vent a la carena"), llindar: t("> 50 km/h sostingut o ratxes > 70 km/h"), pla: t("C (abans de sortir) · B (en ruta)")},
+      {factor: t("Tempesta elèctrica"), llindar: t("Qualsevol avís o tempesta propera"), pla: t("C i suspendre trams exposats")},
+      {factor: t("Pluja"), llindar: t("Persistent o > 10 mm en 3 h"), pla: t("C · B en ruta")},
+      {factor: t("Neu o glaç"), llindar: t("Cota de neu o 0 °C per sota de {0} m", Math.round(maxAlt)), pla: "C"},
+      {factor: t("Boira"), llindar: t("Visibilitat < 100 m en zona oberta"), pla: "B"},
+      {factor: t("Horari"), llindar: t("Hora límit superada en un punt de decisió"), pla: t("El B d'aquell punt")}];
+    if (multi) llindars.push({factor: t("Fred a la nit"), llindar: t("Mínima < −5 °C sense material adequat"), pla: t("C o B")});
+    const grup = [t("Farmaciola"), t("Manta tèrmica i sac d'emergència"), t("Mapa, brúixola i altímetre"), t("Mòbil amb la ruta i el mapa offline"), t("Bateria externa"), t("Frontal de recanvi"), t("Xiulet"), t("Ganivet o multieina")];
+    if (pmax >= 45) grup.push(t("Corda auxiliar, bagues i mosquetons (pas delicat)")); if (hivern && maxAlt > 1300) grup.push(t("Microcrampons de recanvi"));
+    const persona = [t("Motxilla de 25–35 l"), t("Calçat de muntanya"), t("Capes: tèrmica, folre polar, jaqueta impermeable"), t("Gorro i guants"), t("Frontal"), t("Aigua ({0} l)", estiu ? "2–3" : "1,5–2"), t("Menjar i picar"), t("Protecció solar i ulleres"), t("Bastons (recomanats)"), t("DNI i targeta sanitària")];
+    if (multi) persona.push(t("Sac de dormir adequat a la mínima prevista"), t("Màrfega"), t("Fogonet i menjar del vespre"));
+    const PREG = {cim: "Quins cims i valls reconeixeu des d'aquí? Com ens orientem amb el mapa?", coll: "Per què creieu que els camins històrics passen per aquest coll?", font: "D'on ve l'aigua d'aquesta font i per què no sempre és potable?", refugi: "Qui manté aquest refugi i quines normes hi ha?", mirador: "Què ha modelat aquest paisatge: l'aigua, el gel o les persones?", poble: "De què vivia aquest poble fa cent anys?", pujada: "Com regulem el ritme en una pujada llarga?", descans: "Com ens trobem? Mengem i bevem una mica."};
     ans.forEach((an, d) => an.wpts.forEach(x => {
       const src = ruta.dies[d].wpts.find(y => y.id === x.id); if (!src) return;
-      if (!src.explicar && ruta.wiki) { const wk = ruta.wiki.filter(v => hav(v.lat, v.lon, x.lat, x.lon) < 1500).sort((a, b) => hav(a.lat, a.lon, x.lat, x.lon) - hav(b.lat, b.lon, x.lat, x.lon))[0]; if (wk) src.explicar = `${wk.titol}: ${wk.text.split(". ").slice(0, 2).join(". ").replace(/\.?$/, ".")} (Viquipèdia)`; }
-      if (!src.pregunta && PREG[x.cat]) src.pregunta = PREG[x.cat];
-      const i = an.wpts.indexOf(x), tr = an.trams[i];
-      if (!src.seguretat && tr && Math.abs(tr.pendMax) >= 30) src.seguretat = `Tram següent amb pendent de fins al ${Math.round(Math.abs(tr.pendMax))} %: espaiar el grup${tr.pendMax < 0 ? " i baixar a poc a poc" : ""}.`;
-      if (!src.seguretat && tr && tr.nit) src.seguretat = "Si s'arriba tard, aquest tram es fa amb poca llum: frontals a mà.";
+      if (!src.explicar) src.explicar = guia.perExplicar(ruta.guia, x);
+      if (!src.pregunta && PREG[x.cat]) src.pregunta = t(PREG[x.cat]);
+      const i = an.wpts.indexOf(x), tr = an.trams[i], v = (ruta.dies[d].vessants || [])[i];
+      if (!src.seguretat && tr && Math.abs(tr.pendMax) >= 30) src.seguretat = t("Tram següent amb pendent de fins al {0} %: espaiar el grup.", Math.round(Math.abs(tr.pendMax)));
+      if (!src.seguretat && v && hivern && v.obaga >= 50) src.seguretat = t("Tram següent per l'obaga ({0} %): possible glaç.", v.obaga);
+      if (!src.seguretat && tr && tr.nit) src.seguretat = t("Si s'arriba tard, aquest tram es fa amb poca llum: frontals a mà.");
+      if (!src.criteri && x.decisio && x !== an.wpts[0]) { const p = (ruta.plansCalc || []).find(z => z.dia === d && z.desdeCodi === x.codi); src.criteri = t("Ser aquí abans de les {0}. Si no, o si el grup va just o la meteo empitjora: {1}.", fmtHora(x.limit), p ? p.codi + " (" + nomPla(p) + ")" : t("escurçar per la sortida més propera")); }
+      if (!src.criteri && x === an.wpts[0]) src.criteri = t("Decidir A o C segons la meteo i l'estat del grup abans de sortir.");
     }));
-    const t = motor.resumRuta(ruta, ans);
-    const resum = `${ruta.nom}: ${multi ? ruta.dies.length + " dies, " : ""}${fmtKm(t.dist)} i +${Math.round(t.up)}/−${Math.round(t.dn)} m, entre ${Math.round(t.min)} i ${Math.round(t.max)} m. ${t.circular ? "Circular. " : ""}Marxa prevista ${fmtDur(t.marxa)} (MIDE, factor ×${fmtNum(ruta.ritme.factor, 2)}). Esforç MIDE ${t.esforc}/5.`;
+    const tt = motor.resumRuta(ruta, ans), prot = (ruta.osm && ruta.osm.protegits || []).map(p => p.nom);
+    const resum = t("{0}: {1}{2} i +{3}/−{4} m, entre {5} i {6} m. Marxa prevista {7} (MIDE, ritme ×{8}).", ruta.nom, multi ? t("{0} dies, ", ruta.dies.length) : "", fmtKm(tt.dist), Math.round(tt.up), Math.round(tt.dn), Math.round(tt.min), Math.round(tt.max), fmtDur(tt.marxa), fmtNum(ruta.ritme.factor, 2)) + (prot.length ? " " + t("Espais protegits: {0}.", prot.slice(0, 3).join(", ")) : "");
     const briefing = ans.map((an, d) => {
-      const dec = an.wpts.filter(x => x.decisio && x !== an.wpts[0]);
-      return `${multi ? "**Dia " + (d + 1) + "** · " : ""}Sortida a les ${fmtHora(an.sortida)} · ${fmtKm(an.total)} · +${Math.round(an.up)}/−${Math.round(an.dn)} m · arribada prevista ${fmtHora(an.arribada)} (posta ${fmtHora(an.posta)}).` +
-        `\nPunts clau: ${an.wpts.filter(x => x.cat !== "descans").slice(1, 6).map(x => x.codi + " " + x.nom).join(" · ")}.` +
-        (dec.length ? `\nDecisions: ${dec.map(x => x.codi + " abans de les " + fmtHora(x.limit)).join(" · ")}.` : "") +
-        `\nNormes: anem junts, el guia obre i el tancador tanca; reagrupem a cada punt; aviseu si algú no es troba bé. Meteo: ${meteo.resum(ruta, an, d)}`;
+      const dec = an.wpts.filter(x => x.decisio && x !== an.wpts[0]), c = ruta.cob && ruta.cob[d];
+      return (multi ? "**" + t("Dia {0}", d + 1) + "** · " : "") + t("Sortida a les {0} · {1} · +{2}/−{3} m · arribada prevista {4} (posta {5}).", fmtHora(an.sortida), fmtKm(an.total), Math.round(an.up), Math.round(an.dn), fmtHora(an.arribada), fmtHora(an.posta)) +
+        "\n" + t("Punts clau") + ": " + an.wpts.filter(x => x.cat !== "descans").slice(1, 6).map(x => x.codi + " " + x.nom).join(" · ") + "." +
+        (dec.length ? "\n" + t("Decisions") + ": " + dec.map(x => x.codi + " < " + fmtHora(x.limit)).join(" · ") + "." : "") +
+        (c ? "\n" + t("Cobertura mòbil al {0} % del recorregut.", c.pct) + (c.trams.length ? " " + t("Sense senyal") + ": " + c.trams.map(x => x.de + "–" + x.a).join(", ") + "." : "") : "") +
+        "\n" + t("Normes: anem junts, el guia obre i el tancador tanca; reagrupem a cada punt; aviseu si algú no es troba bé.") + "\n" + t("Meteo") + ": " + meteo.resum(ruta, an, d);
     }).join("\n\n");
-    const zona = {descripcio: ruta.wiki && ruta.wiki.length ? "Llocs d'interès a prop: " + [...new Set(ruta.wiki.map(v => v.titol))].slice(0, 8).join(", ") + "." : "", normativa: "A confirmar: espai protegit, regulació d'accés, caça i incendis.", fonts: ruta.wiki && ruta.wiki.length ? ["Viquipèdia"] : []};
-    return {resum, riscos, llindars, material: {grup, persona}, briefing, zona, telefons: [{nom: "Emergències", tel: "112", font: "Estàndard europeu"}], mide: {medi: null, itinerari: null, desplacament: null, esforc: t.esforc}, generat: {ts: Date.now(), font: "local"}};
+    const serveis = (ruta.osm && ruta.osm.serveis || []).filter(s => s.tel), tels = [{nom: t("Emergències"), tel: "112", font: t("Europa")}];
+    const pais = paisDe(ans[0].pts[0][0], ans[0].pts[0][1]); (EMERG[pais] || []).forEach(e => tels.push({nom: t(e[0]), tel: e[1], font: t(e[2])}));
+    serveis.sort((a, b) => ({hospital: 0, clinic: 1, doctors: 2, mountain_rescue: 0, ambulance_station: 1, police: 3, pharmacy: 4}[a.tipus] ?? 5) - ({hospital: 0, clinic: 1, doctors: 2, mountain_rescue: 0, ambulance_station: 1, police: 3, pharmacy: 4}[b.tipus] ?? 5)).slice(0, 6).forEach(s => tels.push({nom: `${t(s.tipus)} · ${s.nom}${s.lloc ? " (" + s.lloc + ")" : ""}`, tel: s.tel, font: "OpenStreetMap"}));
+    (ruta.osm && ruta.osm.pois || []).filter(p => p.cat === "refugi" && p.tel).slice(0, 3).forEach(p => tels.push({nom: t("Refugi") + " · " + p.nom, tel: p.tel, font: "OpenStreetMap"}));
+    const zona = {descripcio: [prot.length ? t("Espais protegits") + ": " + prot.join(", ") + "." : "", ruta.guia && ruta.guia.temes.historia.length ? t("Llocs d'interès") + ": " + ruta.guia.temes.historia.slice(0, 6).map(x => x.titol).join(", ") + "." : ""].filter(Boolean).join(" "),
+      normativa: prot.length ? t("Ruta dins d'espais protegits: consulta la normativa d'accés, grups, gossos, foc i acampada de cada espai.") : t("A confirmar: regulació d'accés, caça i risc d'incendi.")};
+    const mideD = ruta.dies.map(d => d.mide).filter(Boolean), mideR = mideD.length ? {medi: Math.max(...mideD.map(m => m.medi)), itinerari: Math.max(...mideD.map(m => m.itinerari || 0)) || null, desplacament: Math.max(...mideD.map(m => m.desplacament)), esforc: tt.esforc, estimat: true} : {esforc: tt.esforc};
+    return {resum, riscos, llindars, material: {grup, persona}, briefing, zona, telefons: tels, mide: mideR, generat: {ts: Date.now(), font: "expert", lang: LANG}};
   }
-
-  // Esquema JSON per a les sortides estructurades de Claude
-  const S = (props, req) => ({type: "object", additionalProperties: false, properties: props, required: req || Object.keys(props)});
-  const STR = {type: "string"}, ARR = it => ({type: "array", items: it});
-  const ESQUEMA = S({
-    resum: STR,
-    zona: S({descripcio: STR, normativa: STR}),
-    punts: ARR(S({codi: STR, explicar: STR, pregunta: STR, seguretat: STR})),
-    decisions: ARR(S({codi: STR, criteri: STR})),
-    plans: ARR(S({codi: STR, quan: STR, valoracio: STR})),
-    planC: S({nom: STR, descripcio: STR}),
-    riscos: ARR(S({risc: STR, on: STR, mesura: STR, llindar: STR})),
-    llindars: ARR(S({factor: STR, llindar: STR, pla: STR})),
-    material: S({grup: ARR(STR), persona: ARR(STR)}),
-    mide: S({medi: {type: "integer"}, itinerari: {type: "integer"}, desplacament: {type: "integer"}}),
-    briefing: STR,
-    telefons: ARR(S({nom: STR, tel: STR, font: STR}))
-  });
-  async function fitxaClaude(ruta, ans, onPas) {
-    const c = await client();
-    const dades = {
-      ruta: ruta.nom, zona: ruta.zona || "", grup: ruta.grup || {}, ritme: ruta.ritme,
-      dies: ans.map((an, d) => ({dia: d + 1, data: ruta.dies[d].data, sortida: ruta.dies[d].sortida, objectiu: ruta.dies[d].objectiu || null, km: +(an.total / 1000).toFixed(2), up: Math.round(an.up), dn: Math.round(an.dn), cotaMin: an.min, cotaMax: an.max, marxa: fmtDur(an.marxa), arribada: fmtHora(an.arribada), posta: fmtHora(an.posta), marge: fmtDur(an.marge),
-        punts: an.wpts.map(x => ({codi: x.codi, nom: x.nom, tipus: x.cat, cota: Math.round(x.ele ?? 0), km: +(x.m / 1000).toFixed(2), hora: fmtHora(x.t), limit: fmtHora(x.limit), decisio: !!x.decisio, notes: x.notes || ""})),
-        trams: an.trams.map(t => ({de: t.de, a: t.a, km: +(t.dist / 1000).toFixed(2), up: Math.round(t.up), dn: Math.round(t.dn), pendMax: Math.round(t.pendMax), temps: fmtDur(t.min), nit: t.nit}))})),
-      plans: (ruta.plansCalc || []).map(p => ({codi: p.codi, dia: p.dia + 1, nom: p.nom, desde: p.desdeCodi, km: +((p.dist || 0) / 1000).toFixed(2), temps: fmtDur(p.min), tipus: p.tipus, proposatAutomaticament: !!p.auto})),
-      llocsOSM: (ruta.osm && ruta.osm.pois || []).slice(0, 60).map(p => `${p.cat}: ${p.nom || "(sense nom)"}${p.ele ? " " + p.ele + " m" : ""}`),
-      viquipedia: (ruta.wiki || []).slice(0, 14).map(v => ({titol: v.titol, text: v.text})),
-      meteo: ans.map((an, d) => meteo.resum(ruta, an, d))
-    };
-    const instr = `Prepara la fitxa tècnica professional d'aquesta ruta per al guia, en català. Les xifres (km, desnivells, hores, límits) ja estan calculades: no les canviïs ni n'inventis. Escriu:
-- resum: 2-3 frases per vendre i entendre la ruta.
-- zona: descripció útil de l'entorn i normativa (espai protegit, accés, caça, foc); el que no sàpigues segur, «a confirmar».
-- punts: per a CADA codi de punt, "explicar" (2-4 frases d'interpretació de peu, a partir de la Viquipèdia i dels llocs OSM; si no hi ha res fiable, explica el paisatge o la tècnica de muntanya del moment), "pregunta" per al grup i "seguretat" (buit si no cal).
-- decisions: criteri concret de cada punt de decisió.
-- plans: valoració de cada pla B segons els criteris (si un no compleix, digues-ho a "valoracio") i "quan" s'activa.
-- planC: alternativa de mal temps a la zona (curta, baixa i protegida, amb taller formatiu).
-- riscos (5-8), llindars (5-8), material (grup i persona), mide (1-5 per medi, itinerari i desplaçament segons el terreny), briefing (guió de 6-10 línies per llegir al grup a l'inici).
-- telefons: només 112 i els que trobis en fonts fiables${cfg.web ? " amb la cerca web (indica la font)" : " (sense cerca web, només el 112)"}.`;
-    const req = {
-      model: MODEL, max_tokens: 64000, betas: ["server-side-fallback-2026-07-01"], fallbacks: "default", output_config: {effort: "medium"},
-      system: [{type: "text", text: CONEIXEMENT, cache_control: {type: "ephemeral"}}],
-      messages: [{role: "user", content: [{type: "text", text: "<dades_ruta>\n" + JSON.stringify(dades) + "\n</dades_ruta>"}, {type: "text", text: instr}]}]
-    };
-    if (cfg.web) { req.tools = [{type: "web_search_20260209", name: "web_search", max_uses: 6}]; req.messages[0].content.push({type: "text", text: "Respon al final NOMÉS amb un objecte JSON que segueixi aquest esquema: " + JSON.stringify(ESQUEMA)}); }
-    else req.output_config.format = {type: "json_schema", schema: ESQUEMA};
-    let fin = null, text = "";
-    for (let volta = 0; volta < 4; volta++) {
-      const st = c.beta.messages.stream(req); let n = 0;
-      for await (const ev of st) { if (ev.type === "content_block_delta" && ev.delta.type === "text_delta") { n += ev.delta.text.length; if (n % 400 < ev.delta.text.length) onPas && onPas(`Claude està escrivint la fitxa… (${Math.round(n / 1000)} k caràcters)`); } }
-      fin = await st.finalMessage();
-      if (fin.stop_reason === "pause_turn") { req.messages = [...req.messages, {role: "assistant", content: fin.content}]; continue; }
-      break;
-    }
-    if (fin.stop_reason === "refusal") throw new Error("Claude ha declinat generar la fitxa.");
-    text = fin.content.filter(b => b.type === "text").map(b => b.text).join("");
-    const j = text.lastIndexOf("{") >= 0 ? JSON.parse(text.slice(text.indexOf("{"), text.lastIndexOf("}") + 1)) : null;
-    if (!j) throw new Error("Resposta sense JSON.");
-    return j;
+  // telèfons d'emergència i rescat de muntanya per país (fonts oficials)
+  const EMERG = {
+    es: [["Guàrdia Civil (rescat de muntanya, GREIM)", "062", "Guardia Civil"]],
+    fr: [["SAMU (urgències mèdiques)", "15", "França"], ["Gendarmeria (PGHM, rescat de muntanya)", "17", "França"]],
+    ad: [["Bombers d'Andorra", "118", "Andorra"], ["Policia d'Andorra", "110", "Andorra"]],
+    it: [["Soccorso sanitario e alpino (CNSAS)", "118", "Itàlia"]],
+    ch: [["Rega (rescat aeri)", "1414", "Suïssa"], ["Urgències sanitàries", "144", "Suïssa"]],
+    at: [["Bergrettung (rescat de muntanya)", "140", "Àustria"]],
+    de: [["Rescat i bombers", "112", "Alemanya"]],
+    pt: [["Emergència", "112", "Portugal"]]};
+  function paisDe(lat, lon) {
+    if (lat > 42.42 && lat < 42.66 && lon > 1.41 && lon < 1.79) return "ad";
+    if (lat > 45.8 && lat < 47.81 && lon > 5.95 && lon < 10.5) return "ch"; if (lat > 46.37 && lat < 49.02 && lon > 9.53 && lon < 17.17) return "at";
+    if (lat > 36.6 && lat < 47.1 && lon > 6.6 && lon < 18.6 && !(lat > 43.7 && lon < 7.6)) return "it"; if (lat > 47.2 && lat < 55.1 && lon > 5.8 && lon < 15.1) return "de";
+    if (lat > 42.33 && lon > -1.8 && lat < 51.1 && lon < 8.3 && !(lat < 43.3 && lon < 3.2 && lat < 42.85)) return lat < 42.85 && lon > 0.6 && lon < 3.2 ? "es" : (lat < 43.0 && lon < -1.4 ? "es" : "fr");
+    if (lon < -6.2 && lat < 42.2 && lat > 36.9) return "pt"; return "es";
   }
-  function aplicaClaude(ruta, ans, j) {
-    const f = ruta.fitxa;
-    if (j.resum) f.resum = j.resum; if (j.zona) f.zona = {...f.zona, ...j.zona};
-    for (const k of ["riscos", "llindars"]) if (Array.isArray(j[k]) && j[k].length) f[k] = j[k];
-    if (j.material && j.material.grup && j.material.grup.length) f.material = j.material;
-    if (j.briefing) f.briefing = j.briefing; if (j.planC) f.planC = j.planC;
-    if (j.mide) f.mide = {...f.mide, ...j.mide};
-    if (Array.isArray(j.telefons) && j.telefons.length) f.telefons = j.telefons;
-    ans.forEach((an, d) => an.wpts.forEach(x => {
-      const src = ruta.dies[d].wpts.find(y => y.id === x.id), p = (j.punts || []).find(y => y.codi === x.codi); if (!src || !p) return;
-      if (p.explicar) src.explicar = p.explicar; if (p.pregunta) src.pregunta = p.pregunta; if (p.seguretat) src.seguretat = p.seguretat;
-      const dc = (j.decisions || []).find(y => y.codi === x.codi); if (dc && dc.criteri) src.criteri = dc.criteri;
-    }));
-    ruta.valPlans = j.plans || [];
-    f.generat = {ts: Date.now(), font: "claude", model: MODEL, web: cfg.web};
-  }
-
-  // Pipeline complet. Modifica i retorna la ruta. onPas(text, fet) informa del progrés.
+  // ---------- Pipeline complet ----------
   async function generaFitxa(ruta, analitzaFn, onPas = () => {}) {
     const on = navigator.onLine, log = [];
-    const pas = (t, ok = true) => { log.push([t, ok]); onPas(log); };
-    // 1. cotes
+    const pas = (x, ok = true) => { log.push([x, ok]); onPas(log); }, sub = x => onPas([...log, [x, true]]);
+    // 1. relleu
     for (const d of ruta.dies) if (d.pts.filter(p => p[2] != null).length < d.pts.length * .8) {
-      if (!on) { pas("Cotes: el GPX no en porta i no hi ha cobertura", false); break; }
-      try { d.pts = await osm.cotes(d.pts); pas("Cotes completades amb el model Copernicus GLO-90"); } catch (e) { pas("No s'han pogut completar les cotes", false); }
+      try { sub(t("Completant les cotes amb el model del terreny…")); d.pts = await dem.cotes(d.pts); if (d.pts.some(p => p[2] == null)) d.pts = await osm.cotes(d.pts); pas(t("Cotes completades amb el model del terreny")); }
+      catch (e) { pas(t("No s'han pogut completar les cotes"), false); }
     }
     // 2. OpenStreetMap
-    if (on && (!ruta.osm || Date.now() - ruta.osm.ts > 30 * 864e5)) {
-      try { ruta.osm = await osm.enriqueix(ruta.dies.flatMap(d => d.pts)); pas(`OpenStreetMap: ${ruta.osm.pois.length} llocs d'interès i ${ruta.osm.accessos.length} punts d'accés amb vehicle`); }
-      catch (e) { pas("OpenStreetMap no ha respost: es fan servir només el terreny i el GPX", false); }
-    } else if (ruta.osm) pas("OpenStreetMap: dades desades"); else pas("Sense cobertura: OpenStreetMap més tard", false);
-    // 3. punts automàtics
+    if (on && (!ruta.osm || !ruta.osm.xarxa || Date.now() - ruta.osm.ts > 30 * 864e5 || ruta.osm.lang !== LANG)) {
+      try { sub(t("Consultant OpenStreetMap…")); ruta.osm = await osm.enriqueix(ruta.dies.flatMap(d => d.pts), LANG); pas(t("OpenStreetMap: {0} llocs, {1} camins, {2} espais protegits, {3} serveis", ruta.osm.pois.length, ruta.osm.xarxa.length, ruta.osm.protegits.length, ruta.osm.serveis.length)); }
+      catch (e) {
+        pas(t("OpenStreetMap no ha respost: es fan servir el terreny i el GPX"), false);
+        try { const pts = ruta.dies.flatMap(d => d.pts.filter((p, i) => i % 20 === 0).map(p => ({lat: p[0], lon: p[1]}))), wd = await guia.wikidata(pts, LANG);
+          const cat = x => /cim|pic|pico|montanya|montaña|mountain|peak|summit|gipfel|sommet/i.test(x) ? "cim" : /coll|collado|col\b|pass|sattel/i.test(x) ? "coll" : /refugi|refugio|hut|hütte|refuge|xalet|chalet/i.test(x) ? "refugi" : /font|fuente|spring|source|quelle/i.test(x) ? "font" : /mirador|viewpoint|aussicht/i.test(x) ? "mirador" : null;
+          const pois = wd.map(x => ({id: x.url, cat: cat(x.text + " " + x.titol), nom: x.titol, lat: x.lat, lon: x.lon, ele: null, info: x.text})).filter(x => x.cat && x.lat != null);
+          if (pois.length) { ruta.osm = {pois, accessos: [], xarxa: [], protegits: [], serveis: [], ts: 0, lang: LANG, font: "Wikidata"}; pas(t("Llocs de Wikidata: {0} (cims, colls, refugis, fonts)", pois.length)); } } catch (e2) {}
+      }
+    } else pas(ruta.osm ? t("OpenStreetMap: dades desades") : t("Sense cobertura: OpenStreetMap més tard"), !!ruta.osm);
+    // 3. punts
     for (const d of ruta.dies) {
-      const kms = (d.pts.length > 1 ? motor.prepara(d.pts).pts.slice(-1)[0][3] : 0) / 1000, propis = d.wpts.filter(w => w.tipus === "gpx" || w.tipus === "user").length;
-      const nous = motor.puntsAuto({...d, wpts: d.wpts}, ruta.ritme, ruta.osm ? ruta.osm.pois : []);
-      d.wpts = propis >= Math.max(4, kms / 1.5) ? nous.filter(w => w.tipus === "gpx" || w.tipus === "user" || w.cat === "descans" || d.wpts.some(x => x.id === w.id)) : nous;
+      const kms = (motor.prepara(d.pts).pts.slice(-1)[0] || [0, 0, 0, 0])[3] / 1000, propis = d.wpts.filter(w => w.tipus === "gpx" || w.tipus === "user").length;
+      const nous = motor.puntsAuto(d, ruta.ritme, ruta.osm ? ruta.osm.pois.filter(p => ["cim", "coll", "font", "refugi", "mirador", "poble", "historia", "arqueo", "salt"].includes(p.cat)) : []);
+      d.wpts = propis >= Math.max(4, kms / 1.5) ? nous.filter(w => w.tipus === "gpx" || w.tipus === "user" || ["descans", "inici", "final"].includes(w.cat) || d.wpts.some(x => x.id === w.id)) : nous;
     }
-    pas(`Punts de pas: ${ruta.dies.map(d => d.wpts.length).join(" + ")} (GPX, terreny i OpenStreetMap)`);
-    // 4. anàlisi i decisions
+    pas(t("Punts de pas: {0}", ruta.dies.map(d => d.wpts.length).join(" + ")));
+    // 4. decisions
     let ans = analitzaFn(ruta);
-    ans.forEach((an, d) => { const ids = motor.decisions(an); if (!ruta.dies[d].wpts.some(w => w.decisio)) ruta.dies[d].wpts.forEach(w => { if (ids.has(w.id)) w.decisio = true; }); });
-    ans = analitzaFn(ruta);
-    pas(`Horari MIDE i hores límit calculats (${ans.map(a => fmtHora(a.sortida) + "→" + fmtHora(a.arribada)).join(", ")})`);
-    // 5. plans B
-    // si el dia ja porta 2 o més plans B dissenyats pel guia (GPX), no se n'hi afegeixen d'automàtics
-    ruta.plansAuto = ans.flatMap((an, d) => (ruta.plans || []).filter(p => p.dia === d && p.tipus === "B").length >= 2 ? [] : motor.plansB(an, ruta.osm || {}, d));
-    ans = analitzaFn(ruta);
-    pas(`Plans B proposats: ${ruta.plansAuto.length} (criteris: guany ≥ 30 min, cap pla al costat d'un accés)`);
-    // 6. Viquipèdia
-    if (on) { try { ruta.wiki = await osm.viquipedia(ans.flatMap(a => a.wpts)); pas(`Viquipèdia: ${ruta.wiki.length} articles a prop dels punts`); } catch (e) { pas("Viquipèdia no ha respost", false); } }
-    // 7. meteo
-    if (on) { try { await meteo.carrega(ruta, ans); pas("Previsió meteo per punts i 4 models baixada"); } catch (e) { pas("Meteo no disponible ara", false); } }
-    // 8. textos locals
-    ruta.fitxa = {...(ruta.fitxa || {}), ...fitxaLocal(ruta, ans)};
-    ans = analitzaFn(ruta);
-    pas("Fitxa base: riscos, llindars, material, interpretació i briefing");
-    // 9. Claude
-    if (cfg.clau && on && cfg.motor !== "local") {
-      try { pas("Claude redacta la fitxa professional…"); const j = await fitxaClaude(ruta, ans, t => onPas([...log, [t, true]])); aplicaClaude(ruta, ans, j); pas(`Fitxa redactada per Claude${cfg.web ? " amb cerca web" : ""}`); }
-      catch (e) { pas("Claude: " + (e.message || e) + " (es manté la fitxa base)", false); }
-    } else pas(cfg.clau ? "Claude: sense cobertura (es manté la fitxa base)" : "Claude no configurat: fitxa base local (pots afegir la clau a Ajustos)", !!cfg.clau);
+    ans.forEach((an, d) => { if (!an) return; const ids = motor.decisions(an); if (!ruta.dies[d].wpts.some(w => w.decisio)) ruta.dies[d].wpts.forEach(w => { if (ids.has(w.id)) w.decisio = true; }); });
+    ans = analitzaFn(ruta); pas(t("Horari MIDE i hores límit: {0}", ans.map(a => a ? fmtHora(a.sortida) + "→" + fmtHora(a.arribada) : "-").join(", ")));
+    // 5. plans B amb traçat real
+    ruta.plansAuto = [];
+    for (const [d, an] of ans.entries()) {
+      if (!an || (ruta.plans || []).filter(p => p.dia === d && p.tipus === "B").length >= 2) continue;
+      let pl = null; try { sub(t("Traçant plans B pels camins (dia {0})…", d + 1)); pl = await expert.plansB(an, ruta.osm, ruta.ritme, d); } catch (e) { pl = null; }
+      ruta.plansAuto.push(...(pl || motor.plansB(an, ruta.osm || {}, d)));
+    }
+    ans = analitzaFn(ruta); pas(t("Plans B: {0} (traçats pels camins, amb el relleu i els criteris de guia)", ruta.plansAuto.length));
+    // 6. MIDE i orientació
+    for (const [d, an] of ans.entries()) { if (!an) continue; try { ruta.dies[d].mide = expert.mide(an, ruta.osm, ruta.dies[d].data); ruta.dies[d].vessants = await expert.vessants(an); } catch (e) {} }
+    pas(t("MIDE estimat i orientació dels trams (solell / obaga)"));
+    // 7. interpretació
+    if (on) { try { sub(t("Buscant història, llegendes, flora i fauna…")); ruta.guia = await guia.recull(ruta, ans.flatMap(a => a ? a.wpts : []), ruta.osm, LANG, x => sub(x)); const n = guia.TEMES.reduce((s, k) => s + ruta.guia.temes[k].length, 0); pas(t("Guia d'interpretació: {0} elements ({1})", n, ruta.guia.fonts.join(", "))); } catch (e) { pas(t("Interpretació: sense dades ara"), false); } }
+    // 8. cobertura
+    if (on) {
+      try { sub(t("Calculant la cobertura mòbil…")); const llocs = await cobertura.antenes(ruta.dies.flatMap(d => d.pts.filter((p, i) => i % 5 === 0)), 12000, (a, b) => sub(t("Antenes: {0}/{1} teselles", a, b)));
+        ruta.cob = []; for (const [d, an] of ans.entries()) if (an) { const c = await cobertura.calcula(an, llocs); ruta.cob[d] = {...c, dia: d}; }
+        pas(t("Cobertura mòbil estimada: {0}", ruta.cob.map(c => c ? c.pct + " %" : "-").join(" · "))); }
+      catch (e) { pas(t("Cobertura: no s'ha pogut calcular ara"), false); }
+    }
+    // 9. meteo
+    if (on) { try { await meteo.carrega(ruta, ans.filter(Boolean)); pas(t("Previsió meteo per punts i 4 models")); } catch (e) { pas(t("Meteo no disponible ara"), false); } }
+    // 10. textos
+    ruta.fitxa = {...(ruta.fitxa || {}), ...fitxaLocal(ruta, ans.filter(Boolean))};
+    pas(t("Fitxa: riscos, llindars, material, telèfons, interpretació i briefing"));
+    // 11. Claude (complement opcional)
+    if (cfg.clau && on && cfg.motor === "auto") { try { sub(t("Claude revisa i redacta…")); const j = await fitxaClaude(ruta, analitzaFn(ruta).filter(Boolean)); aplicaClaude(ruta, analitzaFn(ruta).filter(Boolean), j); pas(t("Textos revisats per Claude")); } catch (e) { pas("Claude: " + (e.message || e), false); } }
     return ruta;
   }
-
+  // ---------- Claude: esquema i aplicació ----------
+  const Sx = (p, r) => ({type: "object", additionalProperties: false, properties: p, required: r || Object.keys(p)}), STR = {type: "string"}, ARR = i => ({type: "array", items: i});
+  const ESQUEMA = Sx({resum: STR, zona: Sx({descripcio: STR, normativa: STR}), punts: ARR(Sx({codi: STR, explicar: STR, pregunta: STR, seguretat: STR})), decisions: ARR(Sx({codi: STR, criteri: STR})), planC: Sx({nom: STR, descripcio: STR}), riscos: ARR(Sx({risc: STR, on: STR, mesura: STR, llindar: STR})), briefing: STR});
+  async function fitxaClaude(ruta, ans) {
+    const c = await client(), dades = {ruta: ruta.nom, estat: ans.map((an, d) => estatText({ruta, an, d, fase: {txt: ""}, ara: 0})), guia: ruta.guia ? guia.TEMES.map(k => ({tema: k, items: ruta.guia.temes[k].slice(0, 6).map(x => x.titol + ": " + x.text)})) : [], espais: (ruta.osm && ruta.osm.protegits || []).map(p => p.nom)};
+    const req = {model: MODEL, max_tokens: 64000, betas: ["server-side-fallback-2026-07-01"], fallbacks: "default", output_config: {effort: "medium"}, system: [{type: "text", text: CONEIXEMENT(), cache_control: {type: "ephemeral"}}],
+      messages: [{role: "user", content: [{type: "text", text: "<route>\n" + JSON.stringify(dades) + "\n</route>"}, {type: "text", text: `Write the professional route sheet texts in ${NOM_LANG[LANG]}. Do not change any figure. For EVERY point code: "explicar" (2–4 sentences of interpretation from the data), "pregunta" for the group, "seguretat" (empty if none). Plus decision criteria, plan C for bad weather, 5–8 risks, and a 6–10 line briefing.`}]}]};
+    if (cfg.web) { req.tools = [{type: "web_search_20260209", name: "web_search", max_uses: 5}]; req.messages[0].content.push({type: "text", text: "End with ONLY a JSON object following this schema: " + JSON.stringify(ESQUEMA)}); } else req.output_config.format = {type: "json_schema", schema: ESQUEMA};
+    let fin = null; for (let v = 0; v < 4; v++) { const st = c.beta.messages.stream(req); fin = await st.finalMessage(); if (fin.stop_reason === "pause_turn") { req.messages = [...req.messages, {role: "assistant", content: fin.content}]; continue; } break; }
+    if (fin.stop_reason === "refusal") throw new Error("refusal");
+    const txt = fin.content.filter(b => b.type === "text").map(b => b.text).join(""); return JSON.parse(txt.slice(txt.indexOf("{"), txt.lastIndexOf("}") + 1));
+  }
+  function aplicaClaude(ruta, ans, j) {
+    const f = ruta.fitxa; if (j.resum) f.resum = j.resum; if (j.zona) f.zona = {...f.zona, ...j.zona}; if (j.riscos && j.riscos.length) f.riscos = j.riscos; if (j.briefing) f.briefing = j.briefing; if (j.planC) f.planC = j.planC;
+    ans.forEach((an, d) => an.wpts.forEach(x => { const src = ruta.dies[d].wpts.find(y => y.id === x.id), p = (j.punts || []).find(y => y.codi === x.codi); if (!src || !p) return; if (p.explicar) src.explicar = p.explicar; if (p.pregunta) src.pregunta = p.pregunta; if (p.seguretat) src.seguretat = p.seguretat; const dc = (j.decisions || []).find(y => y.codi === x.codi); if (dc && dc.criteri) src.criteri = dc.criteri; }));
+    f.generat = {...f.generat, claude: true, model: MODEL};
+  }
   return {
-    CONEIXEMENT, local, pregunta, generaFitxa, estatText, md,
-    font(fn) { fonts = fn; },
-    cfg: () => ({...cfg}), posaCfg(c) { cfg = {...cfg, ...c}; store.set("ia", cfg); sessioDisp = null; },
-    dispDisponible, oblida() { historial = []; },
-    async prova() { const c = await client(); const r = await c.beta.messages.create({model: MODEL, max_tokens: 2000, betas: ["server-side-fallback-2026-07-01"], fallbacks: "default", output_config: {effort: "low"}, messages: [{role: "user", content: "Respon només: OK"}]}); return r.content.filter(b => b.type === "text").map(b => b.text).join("").trim(); }
+    local, pregunta, generaFitxa, estatText, md, nomPla, paisDe, EMERG,
+    font(fn) { fonts = fn; }, cfg: () => ({...cfg}), posaCfg(c) { cfg = {...cfg, ...c}; store.set("ia", cfg); sessioDisp = null; },
+    dispDisponible, carregaLLM, llmCarregat: () => !!llm, oblida() { historial = []; },
+    async prova() { const c = await client(); const r = await c.beta.messages.create({model: MODEL, max_tokens: 2000, betas: ["server-side-fallback-2026-07-01"], fallbacks: "default", output_config: {effort: "low"}, messages: [{role: "user", content: "OK?"}]}); return r.content.filter(b => b.type === "text").map(b => b.text).join("").trim(); }
   };
 })();

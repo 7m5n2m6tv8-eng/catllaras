@@ -14,7 +14,7 @@ function Perfil(canvas, onMarca) {
     if (!an || !mida()) return;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, W, H);
     const pts = an.pts, tot = an.total, iw = W - PAD.l - PAD.r, ih = H - PAD.t - PAD.b;
-    if (an.senseCota) { ctx.fillStyle = css("--mut"); ctx.font = "13px system-ui"; ctx.fillText("El GPX no té cota: «Completar cotes» a la fitxa.", 12, H / 2); return; }
+    if (an.senseCota) { ctx.fillStyle = css("--mut"); ctx.font = "13px system-ui"; ctx.fillText(t("El GPX no té cota: genera la fitxa per completar-la."), 12, H / 2); return; }
     let lo = an.min, hi = an.max; const marg = Math.max(30, (hi - lo) * .12); lo = Math.floor((lo - marg) / 50) * 50; hi = Math.ceil((hi + marg / 2) / 50) * 50;
     const X = m => PAD.l + m / tot * iw, Y = z => PAD.t + (1 - (z - lo) / (hi - lo)) * ih;
     // tram nocturn (després de la posta)

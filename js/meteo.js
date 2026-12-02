@@ -13,7 +13,7 @@ const meteo = (() => {
   const clau = id => "meteo_" + id;
   const dades = id => store.get(clau(id), null);
   const edat = d => d ? Math.round((Date.now() - d.ts) / 60000) : null;
-  const edatTxt = d => { const m = edat(d); if (m == null) return "sense dades"; return m < 60 ? `fa ${m} min` : m < 2880 ? `fa ${Math.round(m / 60)} h` : `fa ${Math.round(m / 1440)} dies`; };
+  const edatTxt = d => { const m = edat(d); if (m == null) return t("sense dades"); return m < 60 ? t("fa {0} min", m) : m < 2880 ? t("fa {0} h", Math.round(m / 60)) : t("fa {0} dies", Math.round(m / 1440)); };
   function puntsRef(an) { const p = an.pts, i = an.iMax || Math.floor(p.length / 2); return [p[0], p[i], p[p.length - 1]].map((q, k) => ({lat: q[0], lon: q[1], e: Math.round(q[2] ?? 0), nom: ["Inici", "Punt més alt", "Final"][k]})); }
 
   async function carrega(ruta, ans) {
@@ -47,10 +47,11 @@ const meteo = (() => {
   }
   function avisos(v, cota, LL) {
     const o = []; if (!v) return o;
-    if (v.ws > LL.vent) o.push(["bad", `vent ${Math.round(v.ws)} km/h`]); if (v.wg > LL.ratxa) o.push(["bad", `ratxes ${Math.round(v.wg)} km/h`]); else if (v.wg > LL.ratxa * .8) o.push(["warn", `ratxes ${Math.round(v.wg)} km/h`]);
-    if (v.code >= 95) o.push(["bad", "tempesta"]); if (v.sn > 0.2) o.push(["warn", "neu"]); if (v.pp >= LL.probPluja && v.pr >= .5) o.push(["warn", `pluja ${Math.round(v.pp)} %`]);
-    if (v.fz != null && v.fz < cota + 100) o.push(["warn", "glaç possible (cota 0 °C " + Math.round(v.fz) + " m)"]); if (v.at < LL.fred) o.push(["warn", `sensació ${Math.round(v.at)} °C`]);
-    if (v.vis != null && v.vis < LL.visib && v.code !== undefined) o.push(["warn", "boira (visibilitat " + Math.round(v.vis) + " m)"]);
+    if (v.ws > LL.vent) o.push(["bad", t("vent {0} km/h", Math.round(v.ws)), "vent"]);
+    if (v.wg > LL.ratxa) o.push(["bad", t("ratxes {0} km/h", Math.round(v.wg)), "vent"]); else if (v.wg > LL.ratxa * .8) o.push(["warn", t("ratxes {0} km/h", Math.round(v.wg)), "vent"]);
+    if (v.code >= 95) o.push(["bad", t("tempesta"), "tempesta"]); if (v.sn > 0.2) o.push(["warn", t("neu"), "neu"]); if (v.pp >= LL.probPluja && v.pr >= .5) o.push(["warn", t("pluja {0} %", Math.round(v.pp)), "pluja"]);
+    if (v.fz != null && v.fz < cota + 100) o.push(["warn", t("glaç possible (0 °C a {0} m)", Math.round(v.fz)), "glac"]); if (v.at < LL.fred) o.push(["warn", t("sensació {0} °C", Math.round(v.at)), "fredor"]);
+    if (v.vis != null && v.vis < LL.visib) o.push(["warn", t("boira (visibilitat {0} m)", Math.round(v.vis)), "boira"]);
     return o;
   }
   // previsió a cada punt a l'hora de pas
@@ -74,9 +75,9 @@ const meteo = (() => {
     const D = dades(ruta.id), c = cv.getContext("2d"), r = cv.getBoundingClientRect(), dpr = devicePixelRatio || 1, W = r.width, H = r.height;
     cv.width = W * dpr; cv.height = H * dpr; c.setTransform(dpr, 0, 0, dpr, 0, 0); c.clearRect(0, 0, W, H);
     const css = v => getComputedStyle(document.body).getPropertyValue(v).trim();
-    if (!D || !D.dies[d]) { c.fillStyle = css("--mut"); c.font = "13px system-ui"; c.textAlign = "center"; c.fillText("Sense previsió: prem «Actualitzar» amb cobertura.", W / 2, H / 2); return; }
+    if (!D || !D.dies[d]) { c.fillStyle = css("--mut"); c.font = "13px system-ui"; c.textAlign = "center"; c.fillText(t("Sense previsió: prem «Actualitzar» amb cobertura."), W / 2, H / 2); return; }
     const iso = ruta.dies[d].data, h = D.dies[d].h[1], i0 = h.time.indexOf(iso + "T05:00"), i1 = i0 + 17;
-    if (i0 < 0) { c.fillStyle = css("--mut"); c.font = "13px system-ui"; c.textAlign = "center"; c.fillText("La data de la ruta és fora de la previsió (16 dies).", W / 2, H / 2); return; }
+    if (i0 < 0) { c.fillStyle = css("--mut"); c.font = "13px system-ui"; c.textAlign = "center"; c.fillText(t("La data de la ruta és fora de la previsió (16 dies)."), W / 2, H / 2); return; }
     const L = 34, Rr = 34, T = 10, B = 22, iw = W - L - Rr, ih = H - T - B, X = i => L + (i - i0) / (i1 - i0) * iw;
     const ts = [], gs = []; for (let i = i0; i <= i1; i++) { ts.push(h.temperature_2m[i]); gs.push(h.wind_gusts_10m[i]); }
     const tlo = Math.floor(Math.min(...ts) - 2), thi = Math.ceil(Math.max(...ts) + 2), gmax = Math.max(60, ...gs) * 1.1, YT = v => T + (1 - (v - tlo) / (thi - tlo)) * ih, YG = v => T + (1 - v / gmax) * ih;
@@ -108,11 +109,11 @@ const meteo = (() => {
     ["Mountain-forecast", `https://www.mountain-forecast.com/`]];
   // resum curt per a l'assistent i per a la fitxa
   function resum(ruta, an, d) {
-    const D = dades(ruta.id), pp = perPunts(ruta, an, d); if (!D || !pp) return "Sense previsió desada.";
-    const vals = pp.filter(x => x.v); if (!vals.length) return `Previsió desada ${edatTxt(D)}, però la data de la ruta és fora de l'abast (16 dies).`;
-    const tmin = Math.min(...vals.map(x => x.v.at)), gmax = Math.max(...vals.map(x => x.v.wg)), pmax = Math.max(...vals.map(x => x.v.pp ?? 0)), av = [...new Set(vals.flatMap(x => x.av.map(a => a[1].split(" ")[0])))];
-    const cel = [...new Set(vals.map(x => WMO[x.v.code]).filter(Boolean))].slice(0, 3).join(", ");
-    return `Previsió Open-Meteo baixada ${edatTxt(D)}: ${cel}; sensació mínima ${Math.round(tmin)} °C, ratxa màxima ${Math.round(gmax)} km/h, probabilitat de pluja màx. ${Math.round(pmax)} %.${av.length ? " Avisos: " + av.join(", ") + "." : " Cap llindar superat."}`;
+    const D = dades(ruta.id), pp = perPunts(ruta, an, d); if (!D || !pp) return t("Sense previsió desada.");
+    const vals = pp.filter(x => x.v); if (!vals.length) return t("Previsió desada {0}, però la data de la ruta és fora de l'abast (16 dies).", edatTxt(D));
+    const tmin = Math.min(...vals.map(x => x.v.at)), gmax = Math.max(...vals.map(x => x.v.wg)), pmax = Math.max(...vals.map(x => x.v.pp ?? 0)), av = [...new Set(vals.flatMap(x => x.av.map(a => t(a[2]))))];
+    const cel = [...new Set(vals.map(x => WMO[x.v.code]).filter(Boolean).map(x => t(x)))].slice(0, 3).join(", ");
+    return t("Open-Meteo ({0}): {1}; sensació mínima {2} °C, ratxa màxima {3} km/h, pluja màx. {4} %.", edatTxt(D), cel, Math.round(tmin), Math.round(gmax), Math.round(pmax)) + " " + (av.length ? t("Avisos") + ": " + av.join(", ") + "." : t("Cap llindar superat."));
   }
   return {carrega, dades, edat, edatTxt, perPunts, fiabilitat, meteograma, enllacos, resum, WMO, LL_DEF, a, idx};
 })();

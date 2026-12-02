@@ -14,7 +14,8 @@ const motor = (() => {
   const CAT = { // tipus de punt: icona curta i nom
     inici: ["▶", "Inici"], final: ["■", "Final"], cim: ["▲", "Cim"], coll: ["⌒", "Coll"], font: ["💧", "Font"], refugi: ["⌂", "Refugi"],
     mirador: ["◉", "Mirador"], poble: ["●", "Poble"], pujada: ["↗", "Inici de pujada forta"], baixada: ["↘", "Inici de baixada forta"],
-    descans: ["☕", "Descans"], baix: ["▼", "Punt baix"], pas: ["⚠", "Pas delicat"], cruilla: ["✕", "Cruïlla"], punt: ["•", "Punt"]};
+    descans: ["☕", "Descans"], baix: ["▼", "Punt baix"], pas: ["⚠", "Pas delicat"], cruilla: ["✕", "Cruïlla"], punt: ["•", "Punt"],
+    historia: ["⛫", "Patrimoni"], arqueo: ["◬", "Jaciment"], paleo: ["⧗", "Jaciment paleontològic"], salt: ["≋", "Salt d'aigua"], cova: ["◖", "Cova"], arbre: ["♣", "Arbre singular"]};
 
   // MIDE: 5 km/h en horitzontal, 400 m/h de pujada, 600 m/h de baixada; temps = màxim + meitat del mínim.
   function mide(dist, up, dn, factor = 1) {
@@ -103,8 +104,8 @@ const motor = (() => {
     const wps = (dia.wpts || []).map(w => ({...w})).map(w => { const pr = projecta(pts, w.lat, w.lon, desde); w.m = pr.m; w.distTrack = pr.dist; if (pr.dist < 300) desde = pr.m; return w; });
     const sobre = wps.filter(w => w.distTrack < 300).sort((a, b) => a.m - b.m), fora = wps.filter(w => w.distTrack >= 300);
     // inici i final sempre
-    if (!sobre.length || sobre[0].m > 120) sobre.unshift({id: "ini", nom: "Inici", cat: "inici", lat: pts[0][0], lon: pts[0][1], ele: pts[0][2], m: 0, virtual: true});
-    if (sobre[sobre.length - 1].m < total - 120) sobre.push({id: "fi", nom: circular ? "Arribada a l'inici" : "Final", cat: "final", lat: pts[pts.length - 1][0], lon: pts[pts.length - 1][1], ele: pts[pts.length - 1][2], m: total, virtual: true});
+    if (!sobre.length || sobre[0].m > 120) sobre.unshift({id: "ini", nom: t("Inici"), cat: "inici", lat: pts[0][0], lon: pts[0][1], ele: pts[0][2], m: 0, virtual: true});
+    if (sobre[sobre.length - 1].m < total - 120) sobre.push({id: "fi", nom: circular ? t("Arribada a l'inici") : t("Final"), cat: "final", lat: pts[pts.length - 1][0], lon: pts[pts.length - 1][1], ele: pts[pts.length - 1][2], m: total, virtual: true});
     // codis: els del GPX (P4a…) si n'hi ha; els punts afegits prenen el codi anterior + lletra (P2b, P2c…)
     const fixos = sobre.some(w => w.codiGpx);
     let prevC = null, suf = 0;
@@ -156,16 +157,16 @@ const motor = (() => {
       // màxims i mínims locals amb prominència
       const prom = 45;
       let iMax = 0; pts.forEach((p, i) => { if (p[2] > pts[iMax][2]) iMax = i; });
-      add(pts[iMax][3], "cim", `Punt més alt (${Math.round(pts[iMax][2])} m)`, 2);
+      add(pts[iMax][3], "cim", t("Punt més alt ({0} m)", Math.round(pts[iMax][2])), 2);
       for (let i = 1; i < pts.length - 1; i++) {
         const z = pts[i][2]; let esq = z, dre = z, maxE = true, minE = true;
         for (let k = i - 1; k >= 0 && pts[i][3] - pts[k][3] < 1500; k--) { esq = Math.min(esq, pts[k][2]); if (pts[k][2] > z) { maxE = false; break; } }
         for (let k = i + 1; k < pts.length && pts[k][3] - pts[i][3] < 1500; k++) { dre = Math.min(dre, pts[k][2]); if (pts[k][2] > z) { maxE = false; break; } }
-        if (maxE && z - esq > prom && z - dre > prom) add(pts[i][3], "cim", `Cim (${Math.round(z)} m)`, 3);
+        if (maxE && z - esq > prom && z - dre > prom) add(pts[i][3], "cim", t("Cim ({0} m)", Math.round(z)), 3);
         let e2 = z, d2 = z;
         for (let k = i - 1; k >= 0 && pts[i][3] - pts[k][3] < 1500; k--) { e2 = Math.max(e2, pts[k][2]); if (pts[k][2] < z) { minE = false; break; } }
         for (let k = i + 1; k < pts.length && pts[k][3] - pts[i][3] < 1500; k++) { d2 = Math.max(d2, pts[k][2]); if (pts[k][2] < z) { minE = false; break; } }
-        if (minE && e2 - z > prom && d2 - z > prom) add(pts[i][3], "baix", `Punt baix (${Math.round(z)} m)`, 4);
+        if (minE && e2 - z > prom && d2 - z > prom) add(pts[i][3], "baix", t("Punt baix ({0} m)", Math.round(z)), 4);
       }
       // pujades i baixades fortes (≥ 15 % durant ≥ 300 m)
       let ini = null, signe = 0;
@@ -174,7 +175,7 @@ const motor = (() => {
         if (s !== signe) {
           if (signe && ini !== null && pts[i - 1][3] - pts[ini][3] >= 300) {
             const z = pts[i - 1][2] - pts[ini][2], d = pts[i - 1][3] - pts[ini][3];
-            add(pts[ini][3], signe > 0 ? "pujada" : "baixada", `${signe > 0 ? "Peu de pujada forta" : "Inici de baixada forta"}: ${signe > 0 ? "+" : "−"}${Math.abs(Math.round(z))} m en ${fmtKm(d)} (${Math.round(Math.abs(z / d * 100))} %)`, 5, {dz: z, dpend: d});
+            add(pts[ini][3], signe > 0 ? "pujada" : "baixada", `${t(signe > 0 ? "Peu de pujada forta" : "Inici de baixada forta")}: ${signe > 0 ? "+" : "−"}${Math.abs(Math.round(z))} m en ${fmtKm(d)} (${Math.round(Math.abs(z / d * 100))} %)`, 5, {dz: z, dpend: d});
           }
           signe = s; ini = s ? i : null;
         }
@@ -194,12 +195,12 @@ const motor = (() => {
     const llista = [{m: 0}, ...triats, {m: total}];
     for (let i = 0; i < llista.length - 1; i++) {
       const a = llista[i].m, b = llista[i + 1].m, z = pdz(a, b), t = mide(b - a, z.up, z.dn, f);
-      if (t > CRIT.maxTram) { const n = Math.ceil(t / CRIT.maxTram); for (let k = 1; k < n; k++) { const m = a + (b - a) * k / n, p = puntA(pts, m); triats.push({m, cat: "descans", nom: "Descans i reagrupament", prio: 6, lat: p[0], lon: p[1], ele: p[2]}); } }
+      if (t > CRIT.maxTram) { const n = Math.ceil(t / CRIT.maxTram); for (let k = 1; k < n; k++) { const m = a + (b - a) * k / n, p = puntA(pts, m); triats.push({m, cat: "descans", nom: t("Descans i reagrupament"), prio: 6, lat: p[0], lon: p[1], ele: p[2]}); } }
     }
     triats.sort((a, b) => a.m - b.m);
     const circ = hav(pts[0][0], pts[0][1], pts[pts.length - 1][0], pts[pts.length - 1][1]) < 250;
-    if (!triats.length || triats[0].m > 120) triats.unshift({m: 0, cat: "inici", nom: "Inici", lat: pts[0][0], lon: pts[0][1], ele: pts[0][2]});
-    if (triats[triats.length - 1].m < total - 120) { const q = pts[pts.length - 1]; triats.push({m: total, cat: "final", nom: circ ? "Arribada a l'inici" : "Final", lat: q[0], lon: q[1], ele: q[2]}); }
+    if (!triats.length || triats[0].m > 120) triats.unshift({m: 0, cat: "inici", nom: t("Inici"), lat: pts[0][0], lon: pts[0][1], ele: pts[0][2]});
+    if (triats[triats.length - 1].m < total - 120) { const q = pts[pts.length - 1]; triats.push({m: total, cat: "final", nom: circ ? t("Arribada a l'inici") : t("Final"), lat: q[0], lon: q[1], ele: q[2]}); }
     return triats.map(c => ({id: c.id || uid(), codiGpx: c.codiGpx || null, nom: c.nom, cat: c.cat || "punt", lat: c.lat, lon: c.lon, ele: c.ele ?? null, desc: c.desc || "", tipus: c.conserva ? (c.tipus || "gpx") : (c.osm ? "osm" : "auto"), osm: c.osm, parada: c.parada || 0,
       decisio: c.decisio || false, limitMan: c.limitMan || null, notes: c.notes || "", explicar: c.explicar || "", pregunta: c.pregunta || "", seguretat: c.seguretat || ""}));
   }

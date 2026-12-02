@@ -11,7 +11,7 @@ const fmtKm = (m, dec = 1) => (m / 1000).toFixed(dec).replace(".", ",") + " km";
 const fmtNum = (x, dec = 0) => Number(x).toFixed(dec).replace(".", ",");
 const isoAvui = () => { const d = new Date(); return d.getFullYear() + "-" + pad2(d.getMonth() + 1) + "-" + pad2(d.getDate()); };
 const isoSuma = (iso, dies) => { const [y, m, d] = iso.split("-").map(Number); const t = new Date(y, m - 1, d + dies); return t.getFullYear() + "-" + pad2(t.getMonth() + 1) + "-" + pad2(t.getDate()); };
-const dataLlarga = iso => { if (!iso) return "sense data"; const [y, m, d] = iso.split("-").map(Number); return new Date(y, m - 1, d).toLocaleDateString("ca", {weekday: "short", day: "numeric", month: "short", year: "numeric"}); };
+const dataLlarga = iso => { if (!iso) return t("sense data"); const [y, m, d] = iso.split("-").map(Number); return new Date(y, m - 1, d).toLocaleDateString(LOCALE[LANG], {weekday: "short", day: "numeric", month: "short", year: "numeric"}); };
 const diesEntre = (a, b) => { const [y1, m1, d1] = a.split("-").map(Number), [y2, m2, d2] = b.split("-").map(Number); return Math.round((Date.UTC(y2, m2 - 1, d2) - Date.UTC(y1, m1 - 1, d1)) / 864e5); };
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
 
@@ -26,8 +26,8 @@ const store = {
 const RAD = Math.PI / 180;
 function hav(a, b, c, d) { const x = Math.sin((c - a) * RAD / 2) ** 2 + Math.cos(a * RAD) * Math.cos(c * RAD) * Math.sin((d - b) * RAD / 2) ** 2; return 2 * 6371000 * Math.asin(Math.sqrt(x)); }
 function rumb(a, b, c, d) { const y = Math.sin((d - b) * RAD) * Math.cos(c * RAD), x = Math.cos(a * RAD) * Math.sin(c * RAD) - Math.sin(a * RAD) * Math.cos(c * RAD) * Math.cos((d - b) * RAD); return (Math.atan2(y, x) / RAD + 360) % 360; }
-const CARD = ["N", "NE", "E", "SE", "S", "SO", "O", "NO"];
-const cardinal = g => CARD[Math.round(g / 45) % 8];
+const CARDS = {ca: ["N", "NE", "E", "SE", "S", "SO", "O", "NO"], es: ["N", "NE", "E", "SE", "S", "SO", "O", "NO"], fr: ["N", "NE", "E", "SE", "S", "SO", "O", "NO"], de: ["N", "NO", "O", "SO", "S", "SW", "W", "NW"], en: ["N", "NE", "E", "SE", "S", "SW", "W", "NW"]};
+const cardinal = g => (CARDS[typeof LANG !== "undefined" ? LANG : "es"] || CARDS.es)[Math.round(((g % 360) + 360) % 360 / 45) % 8];
 // UTM (ETRS89/WGS84) amb fus calculat
 function utm(lat, lon) {
   const zona = Math.floor((lon + 180) / 6) + 1, lon0 = (zona - 1) * 6 - 180 + 3;
