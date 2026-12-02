@@ -47,22 +47,32 @@ const guia = (() => {
     const centres = []; for (const p of punts) if (!centres.some(c => hav(c.lat, c.lon, p.lat, p.lon) < 3500)) centres.push(p);
     const items = new Map();
     for (const c of centres.slice(0, 8)) {
-      const q = `SELECT ?item ?itemLabel ?itemDescription ?tipusLabel ?img ?inici ?patLabel ?coord WHERE { SERVICE wikibase:around { ?item wdt:P625 ?coord . bd:serviceParam wikibase:center "Point(${c.lon.toFixed(5)} ${c.lat.toFixed(5)})"^^geo:wktLiteral . bd:serviceParam wikibase:radius "2.5" . } ?item wdt:P31 ?tipus . OPTIONAL{?item wdt:P18 ?img} OPTIONAL{?item wdt:P571 ?inici} OPTIONAL{?item wdt:P1435 ?pat} SERVICE wikibase:label { bd:serviceParam wikibase:language "${lang},es,ca,fr,de,it,en". } } LIMIT 400`;
+      const q = `SELECT ?item ?itemLabel ?itemDescription ?tipusLabel ?img ?inici ?patLabel ?coord ?art ?artL WHERE { SERVICE wikibase:around { ?item wdt:P625 ?coord . bd:serviceParam wikibase:center "Point(${c.lon.toFixed(5)} ${c.lat.toFixed(5)})"^^geo:wktLiteral . bd:serviceParam wikibase:radius "2.5" . } ?item wdt:P31 ?tipus . OPTIONAL{?item wdt:P18 ?img} OPTIONAL{?item wdt:P571 ?inici} OPTIONAL{?item wdt:P1435 ?pat} OPTIONAL{?art schema:about ?item ; schema:isPartOf <https://${lang}.wikipedia.org/>} OPTIONAL{?artL schema:about ?item ; schema:isPartOf <https://${llenguaLocal(c)}.wikipedia.org/>} SERVICE wikibase:label { bd:serviceParam wikibase:language "${lang},es,ca,fr,de,it,en". } } LIMIT 400`;
       const r = await fetchT("https://query.wikidata.org/sparql?format=json&query=" + encodeURIComponent(q), 30000, {headers: {Accept: "application/sparql-results+json"}}); if (!r.ok) continue;
       for (const b of (await r.json()).results.bindings) {
         const id = b.item.value, it = items.get(id) || {titol: b.itemLabel && b.itemLabel.value, desc: b.itemDescription ? b.itemDescription.value : "", tipus: new Set(), pat: new Set(), img: null, inici: null, coord: b.coord.value};
-        if (b.tipusLabel) it.tipus.add(b.tipusLabel.value); if (b.patLabel) it.pat.add(b.patLabel.value); if (b.img) it.img = b.img.value; if (b.inici) it.inici = b.inici.value.slice(0, 5).replace(/^-/, "−").replace(/^\+/, "");
+        if (b.tipusLabel) it.tipus.add(b.tipusLabel.value); if (b.patLabel) it.pat.add(b.patLabel.value); if (b.img) it.img = b.img.value; if (b.inici) it.inici = b.inici.value.slice(0, 5).replace(/^-/, "−").replace(/^\+/, ""); if (b.art) it.art = b.art.value; if (b.artL && !it.artL) { it.artL = b.artL.value; it.langL = llenguaLocal(c); }
         items.set(id, it);
       }
+    }
+    // text de l'article de Wikipedia (idioma de l'app o, si no n'hi ha, el del país)
+    const perIdioma = {};
+    for (const it of items.values()) { const u = it.art || it.artL; if (!u) continue; const lg = it.art ? lang : it.langL; (perIdioma[lg] = perIdioma[lg] || []).push([decodeURIComponent(u.split("/wiki/")[1]).replace(/_/g, " "), it]); }
+    for (const [lg, ll] of Object.entries(perIdioma)) for (let i = 0; i < ll.length && i < 80; i += 20) {
+      try { const tr = ll.slice(i, i + 20), j = await wikiJSON(lg, `action=query&prop=extracts|pageimages&exintro=1&explaintext=1&exlimit=20&piprop=thumbnail&pithumbsize=240&redirects=1&titles=${tr.map(x => encodeURIComponent(x[0])).join("|")}`);
+        for (const pg of Object.values((j.query && j.query.pages) || {})) { const x = tr.find(y => y[0] === pg.title); if (x && pg.extract) { x[1].article = frases(pg.extract, 4); x[1].artLang = lg; x[1].artUrl = `https://${lg}.wikipedia.org/wiki/${encodeURIComponent(pg.title)}`; if (!x[1].img && pg.thumbnail) x[1].imgW = pg.thumbnail.source; } } } catch (e) {}
     }
     const out = [];
     for (const [id, it] of items) {
       if (!it.titol || /^Q\d+$/.test(it.titol)) continue;
       const tps = [...it.tipus].join(", "), txt = [it.desc, tps, it.pat.size ? [...it.pat].join(", ") : "", it.inici ? "(" + it.inici + ")" : ""].filter(Boolean).join(" · ");
       if (/^(municipi|municipio|commune|gemeinde|municipality|comune|human settlement|entitat de població|entidad|nucli|núcleo|barri|calle|carrer|street|road|carretera|corrent d'aigua|curso de agua|river|riu|río|ruisseau|bach)/i.test(tps)) continue;
+      const mm = it.coord.match(/Point\(([-\d.]+) ([-\d.]+)\)/);
+      if (/autob[uú]s|bus line|línia|línea|ligne|linie|ferrocarril|railway|estaci[oó] de tren|estación de tren|gare|bahnhof|train station|parada|aparcament|aparcamiento|parking|telefèric|teleférico|funicular|telecabina/i.test(tps)) { out.push({tema: "practica", titol: it.titol, text: [it.desc, tps].filter(Boolean).join(" · "), lat: mm ? +mm[2] : null, lon: mm ? +mm[1] : null, font: "Wikidata", url: "https://www.wikidata.org/wiki/" + id.split("/").pop()}); continue; }
       let tema = classifica(it.titol, txt); if (/montanya|montaña|montagne|mountain|berg|cim|pico|sierra|serra|massís|macizo|collad|coll\b|col\b|vall|valle|vallée|tal\b|àrea protegida|área protegida|protected|réserve|reserva|parc|parque|park|bosc|bosque|forêt|wald|forest|llac|lago|lac|see\b|lake|salt|cascada|cascade|wasserfall|waterfall/i.test(tps) && !["arqueologia", "paleontologia", "llegendes"].includes(tema) && !/castell|castillo|château|burg|castle|esglési|iglesia|église|kirche|church|ermita|monest|monaster|refugi|refugio|hut|hütte|refuge|fàbrica|fábrica|mina|mine/i.test(tps)) tema = /cova|cueva|grotte|höhle|cave/i.test(tps) ? "geologia" : "natura";
       const m = it.coord.match(/Point\(([-\d.]+) ([-\d.]+)\)/);
-      out.push({tema, titol: it.titol, text: txt, lat: m ? +m[2] : null, lon: m ? +m[1] : null, font: "Wikidata", url: "https://www.wikidata.org/wiki/" + id.split("/").pop(), foto: it.img ? it.img.replace("http://", "https://") + "?width=240" : null});
+      const meta = [it.pat.size ? [...it.pat][0] : "", it.inici ? it.inici : ""].filter(Boolean).join(", ");
+      out.push({tema, titol: it.titol, text: it.article ? it.article + (it.artLang !== lang ? " (" + it.artLang + ")" : "") : txt, meta, tipus: tps, lat: m ? +m[2] : null, lon: m ? +m[1] : null, font: it.article ? "Wikipedia" : "Wikidata", url: it.artUrl || "https://www.wikidata.org/wiki/" + id.split("/").pop(), foto: it.img ? it.img.replace("http://", "https://") + "?width=240" : it.imgW || null, ric: !!it.article});
     }
     return out;
   }
@@ -70,16 +80,17 @@ const guia = (() => {
   async function geologia(punts) {
     const vistos = new Map();
     for (const p of punts.filter((x, i) => i % Math.max(1, Math.ceil(punts.length / 14)) === 0)) {
-      try { const r = await fetchT(`https://macrostrat.org/api/v2/geologic_units/map?lat=${p.lat.toFixed(5)}&lng=${p.lon.toFixed(5)}&scale=large`, 15000); if (!r.ok) continue;
-        const d = (((await r.json()).success || {}).data || [])[0]; if (!d) continue;
+      try { let d = null; for (const sc of ["large", "medium", "small"]) { const r = await fetchT(`https://macrostrat.org/api/v2/geologic_units/map?lat=${p.lat.toFixed(5)}&lng=${p.lon.toFixed(5)}&scale=${sc}`, 15000); if (!r.ok) continue; d = (((await r.json()).success || {}).data || [])[0]; if (d) break; }
+        if (!d) continue;
         const k = d.map_id; if (!vistos.has(k)) vistos.set(k, {d, punts: []}); vistos.get(k).punts.push(p); } catch (e) {}
     }
-    return [...vistos.values()].map(({d, punts: ps}) => ({titol: (d.name || "") + (d.best_int_name ? " · " + d.best_int_name : ""), text: [(() => { const [loc, en] = String(d.descrip || "").split(/English:/i); return (LANG === "ca" || !en ? loc : en).trim(); })(), d.lith, d.b_age ? Math.round(d.b_age) + "–" + Math.round(d.t_age) + " Ma" : ""].filter(Boolean).join(" · ").slice(0, 600), lat: ps[0].lat, lon: ps[0].lon, font: "Macrostrat", url: "https://macrostrat.org/map/#/z=13/x=" + ps[0].lon + "/y=" + ps[0].lat, punts: ps.map(x => x.codi).filter(Boolean)}));
+    return [...vistos.values()].map(({d, punts: ps}) => ({titol: (d.name || (d.lith ? String(d.lith).split(/[,;·]/)[0] : "") || t("Unitat geològica")) + (d.best_int_name ? " · " + d.best_int_name : ""), text: [(() => { const [loc, en] = String(d.descrip || "").split(/English:/i); return (LANG === "ca" || !en ? loc : en).trim(); })(), d.lith, d.b_age ? Math.round(d.b_age) + "–" + Math.round(d.t_age) + " Ma" : ""].filter(Boolean).join(" · ").slice(0, 600), lat: ps[0].lat, lon: ps[0].lon, font: "Macrostrat", url: "https://macrostrat.org/map/#/z=13/x=" + ps[0].lon + "/y=" + ps[0].lat, punts: ps.map(x => x.codi).filter(Boolean)}));
   }
   // Recull tot el material d'interpretació. punts: [{id,codi,lat,lon}], osmD: dades d'enriqueix
   async function recull(ruta, punts, osmD, lang, onPas = () => {}) {
     const temes = Object.fromEntries(TEMES.map(k => [k, []])), fonts = new Set(), vist = new Set();
-    const afegeix = (tema, it) => { const k = (it.titol || "").toLowerCase(); if (!k || vist.has(k)) return; vist.add(k); temes[tema].push(it); };
+    const pracWd = [], TRANSP = /estaci[oó]n? de (tren|ferrocarril|autob)|railway station|train station|gare\b|bahnhof|bus line|l[ií]nia d'autob|l[ií]nea de autob|l[ií]nea \d|ligne de bus|buslinie|telef[eè]ric|telefé|funicular|aparcament|aparcamiento|parking/i;
+    const afegeix = (tema, it) => { const k = (it.titol || "").toLowerCase(); if (!k || vist.has(k)) return; vist.add(k); if (TRANSP.test(it.titol + " " + (it.text || "").slice(0, 160) + " " + (it.tipus || ""))) { pracWd.push(it); return; } temes[tema].push(it); };
     // 1) OpenStreetMap: patrimoni, jaciments, coves, arbres, salts
     for (const p of (osmD && osmD.pois) || []) {
       const tema = {historia: "historia", arqueo: "arqueologia", paleo: "paleontologia", cova: "geologia", arbre: "flora", salt: "geologia"}[p.cat]; if (!tema || !p.nom) continue;
@@ -101,7 +112,7 @@ const guia = (() => {
       fonts.add("Wikipedia");
     } catch (er) { onPas("Wikipedia: —"); }
     // 2b) Wikidata: patrimoni, jaciments, coves, castells, esglésies, espais protegits… (tipus, data, protecció i imatge)
-    try { const wd = await wikidata(punts, lang); wd.forEach(x => afegeix(x.tema, x)); if (wd.length) fonts.add("Wikidata"); onPas("Wikidata: " + wd.length); } catch (er) {}
+    try { const wd = await wikidata(punts, lang); wd.forEach(x => x.tema === "practica" ? pracWd.push(x) : afegeix(x.tema, x)); if (wd.length) fonts.add("Wikidata"); onPas("Wikidata: " + wd.length); } catch (er) {}
     // 2c) Geologia real de cada punt (Macrostrat, a partir dels mapes geològics oficials)
     try { const gg = await geologia(punts); gg.forEach(x => afegeix("geologia", x)); if (gg.length) fonts.add("Macrostrat"); } catch (er) {}
     // 2d) Wikipedia en l'idioma del país si en el de l'app n'hi ha poca
@@ -127,17 +138,85 @@ const guia = (() => {
       onPas("iNaturalist: " + (plantes.length + animals.length));
     } catch (er) { onPas("iNaturalist: —"); }
     temes.geologia.sort((a, b) => (b.font === "Macrostrat") - (a.font === "Macrostrat"));
+    // clima de l'època i informació pràctica
+    let clm = null, prac = [];
+    try { const pm = punts.reduce((b2, p) => (p.ele ?? -1e9) > (b2.ele ?? -1e9) ? p : b2, punts[0]); clm = await clima(pm.lat, pm.lon, pm.ele, (ruta.dies[0] && ruta.dies[0].data) || isoAvui()); if (clm) fonts.add("Open-Meteo ERA5"); } catch (er) {}
+    try { prac = await viatge(punts, lang); if (prac.length) fonts.add("Wikivoyage"); } catch (er) {}
+    prac = [...prac, ...pracWd.slice(0, 5)];
     // associa a cada punt el material a menys de 900 m
     const perPunt = {};
     for (const p of punts) perPunt[p.id] = TEMES.flatMap(k => temes[k].filter(x => x.lat != null && hav(p.lat, p.lon, x.lat, x.lon) < 900).map(x => ({tema: k, titol: x.titol}))).slice(0, 6);
-    return {lang, ts: Date.now(), temes, perPunt, fonts: [...fonts]};
+    const G = {lang, ts: Date.now(), temes, perPunt, fonts: [...fonts], clima: clm, practica: prac, senders: (osmD && osmD.senders) || []}; G.resums = resums(G, ruta); return G;
+  }
+  // Clima habitual per a la data (±4 dies, últims 10 anys, ERA5 via Open-Meteo): útil quan la sortida és fora de la previsió
+  async function clima(lat, lon, ele, iso) {
+    const [y, m, d] = iso.split("-").map(Number), any = new Date().getFullYear() - 1;
+    const r = await fetchT(`https://archive-api.open-meteo.com/v1/archive?latitude=${lat.toFixed(3)}&longitude=${lon.toFixed(3)}&elevation=${Math.round(ele || 0)}&start_date=${any - 7}-01-01&end_date=${any}-12-31&daily=temperature_2m_max,temperature_2m_min,precipitation_sum,snowfall_sum,wind_gusts_10m_max&timezone=auto`, 45000);
+    if (!r.ok) throw new Error("archive " + r.status);
+    const dd = (await r.json()).daily, sel = [];
+    dd.time.forEach((tm, i) => { const [yy, mm, dy] = tm.split("-").map(Number), dif = Math.abs((Date.UTC(2001, mm - 1, dy) - Date.UTC(2001, m - 1, d)) / 864e5); if (Math.min(dif, 365 - dif) <= 4) sel.push(i); });
+    if (!sel.length) return null;
+    const mit = k => sel.reduce((s2, i) => s2 + (dd[k][i] || 0), 0) / sel.length, frac = (k, v) => sel.filter(i => (dd[k][i] || 0) > v).length / sel.length * 100;
+    return {tmax: mit("temperature_2m_max"), tmin: mit("temperature_2m_min"), pluja: frac("precipitation_sum", 1), neu: frac("snowfall_sum", .5), ratxa: mit("wind_gusts_10m_max"), forts: frac("wind_gusts_10m_max", 60), anys: 8, cota: Math.round(ele || 0)};
+  }
+  // Wikivoyage: informació pràctica de la zona (accés, transport, serveis)
+  async function viatge(punts, lang) {
+    const c = punts[Math.floor(punts.length / 2)], wv = l => fetchT(`https://${l}.wikivoyage.org/w/api.php?action=query&list=geosearch&gscoord=${c.lat}|${c.lon}&gsradius=10000&gslimit=3&format=json&origin=*`, 15000).then(r => r.json());
+    let lg = lang, j = await wv(lg); if (!((j.query && j.query.geosearch) || []).length && lang !== "en") { lg = "en"; j = await wv("en"); }
+    const ids = ((j.query && j.query.geosearch) || []).map(g => g.pageid); if (!ids.length) return [];
+    const r = await fetchT(`https://${lg}.wikivoyage.org/w/api.php?action=query&prop=extracts&exintro=1&explaintext=1&exlimit=3&pageids=${ids.join("|")}&format=json&origin=*`, 15000), q = await r.json();
+    return Object.values(q.query.pages || {}).filter(p => p.extract && p.extract.length > 80).map(p => ({titol: p.title, text: frases(p.extract, 3), font: "Wikivoyage", url: `https://${lg}.wikivoyage.org/?curid=${p.pageid}`}));
+  }
+  // ---------- Resums per tema: el que és important, redactat i desat per a l'ús sense connexió ----------
+  const primera = (x, n = 1) => { const f = frases(x || "", n).replace(/\s+/g, " ").trim(); return f.length > 260 ? f.slice(0, 257).replace(/\s\S*$/, "") + "…" : f; };
+  const valor = x => (x.ric ? 3 : 0) + (x.font === "Wikipedia" ? 2 : 0) + (x.meta ? 1 : 0) + Math.min(2, (x.text || "").length / 200) + (x.foto ? .5 : 0);
+  function resums(G, ruta) {
+    const R = {}, T = G.temes;
+    for (const k of ["historia", "arqueologia", "llegendes", "paleontologia", "natura"]) {
+      const L = T[k].filter(x => (x.text || "").length > 40).sort((a, b) => valor(b) - valor(a)).slice(0, 6); if (!L.length) continue;
+      R[k] = t("intro_" + k, T[k].length) + "\n" + L.map(x => `• **${x.titol}**${x.meta ? " (" + x.meta + ")" : ""}: ${primera(x.text, x.ric || x.font === "Wikipedia" ? 2 : 1)}`).join("\n");
+    }
+    // geologia: unitats del mapa geològic + coves i formes del relleu
+    const geo = T.geologia.filter(x => x.font === "Macrostrat"), altres = T.geologia.filter(x => x.font !== "Macrostrat" && (x.text || "").length > 40).sort((a, b) => valor(b) - valor(a)).slice(0, 3);
+    if (geo.length || altres.length) R.geologia = (geo.length ? t("intro_geologia_roques") + "\n" + geo.slice(0, 4).map(x => `• **${x.titol}**${x.punts && x.punts.length ? " (" + x.punts.slice(0, 4).join(", ") + ")" : ""}: ${primera(x.text, 2)}`).join("\n") : "") + (altres.length ? (geo.length ? "\n" : "") + altres.map(x => `• **${x.titol}**: ${primera(x.text)}`).join("\n") : "");
+    // flora i fauna (iNaturalist): les espècies més observades i les protegides
+    const nom = x => x.titol.split(" · ")[0];
+    for (const k of ["flora", "fauna"]) {
+      const L = T[k]; if (!L.length) continue;
+      const grups = {}; L.forEach(x => { const g = (x.text.match(/(Plantae|Fungi|Aves|Mammalia|Reptilia|Amphibia|Insecta|Actinopterygii)/) || [0, k === "flora" ? "Plantae" : "Altres"])[1]; (grups[g] = grups[g] || []).push(nom(x)); });
+      const prot = L.filter(x => / · (?!Plantae|Fungi|Aves|Mammalia|Reptilia|Amphibia|Insecta|Actinopterygii)[^·]+ · /.test(x.text) || /amenaç|threat|vulnera|endang|protegi|protect/i.test(x.text)).map(nom);
+      R[k] = t("intro_" + k) + "\n" + Object.entries(grups).map(([g, ns]) => `• **${t("grup_" + g)}**: ${ns.slice(0, 7).join(", ")}`).join("\n") + (prot.length ? "\n" + t("Amb algun grau de protecció o amenaça: {0}.", prot.slice(0, 5).join(", ")) : "") + "\n" + t("Font: observacions verificades d'iNaturalist a pocs quilòmetres de la ruta.");
+    }
+    if (G.clima) { const c = G.clima; R.clima = t("Clima habitual en aquestes dates (mitjana de {0} anys a {1} m): màximes de {2} °C i mínimes de {3} °C; pluja el {4} % dels dies, neu el {5} %, ratxes mitjanes de {6} km/h (més de 60 km/h el {7} % dels dies).", c.anys, c.cota, Math.round(c.tmax), Math.round(c.tmin), Math.round(c.pluja), Math.round(c.neu), Math.round(c.ratxa), Math.round(c.forts)); }
+    if (G.senders && G.senders.length) R.senders = t("La ruta segueix senders senyalitzats: {0}.", [...new Set(G.senders.map(x => [x.ref, x.nom].filter(Boolean).join(" · ")))].slice(0, 6).join("; ")) + (G.senders.some(x => /GR/.test(x.ref)) ? " " + t("GR: marques blanques i vermelles.") : "") + (G.senders.some(x => /^PR/.test(x.ref)) ? " " + t("PR: marques blanques i grogues.") : "") + (G.senders.some(x => /^SL/.test(x.ref)) ? " " + t("SL: marques blanques i verdes.") : "");
+    if (G.practica && G.practica.length) R.practica = G.practica.map(x => `• **${x.titol}**: ${primera(x.text, 2)}`).join("\n");
+    // per a cada tema, frases rellevants de TOTS els textos trobats (articles de la serra, del poble, del cim…)
+    const totes = []; for (const k of TEMES) for (const x of T[k]) if ((x.text || "").length > 60 && x.font !== "iNaturalist") (x.text.match(/[^.!?]+[.!?]/g) || []).forEach(f => totes.push({f: f.trim(), de: x.titol}));
+    for (const k of ["historia", "llegendes", "arqueologia", "paleontologia", "geologia", "natura"]) {
+      const usats = new Set(), fr = totes.filter(o => KW[k].test(o.f) && o.f.length > 40 && o.f.length < 330 && !usats.has(o.f) && usats.add(o.f)).slice(0, 5);
+      if (!fr.length) continue;
+      const extra = fr.map(o => `• ${o.f} (${o.de})`).join("\n");
+      if (!R[k]) R[k] = t("intro_mines_" + k) + "\n" + extra;
+      else if ((R[k].match(/•/g) || []).length < 3) R[k] += "\n" + t("Altres dades de les fonts:") + "\n" + fr.slice(0, 3).map(o => `• ${o.f} (${o.de})`).join("\n");
+    }
+    // panorama general de la zona
+    const p = [];
+    if (T.natura.length) p.push(t("Espais i paisatges: {0}.", T.natura.slice(0, 4).map(x => x.titol).join(", ")));
+    const hist = T.historia.filter(x => x.meta || x.ric).slice(0, 4); if (hist.length) p.push(t("Patrimoni destacat: {0}.", hist.map(x => x.titol + (x.meta ? " (" + x.meta + ")" : "")).join(", ")));
+    if (geo.length) p.push(t("Terreny: {0}.", geo.slice(0, 2).map(x => x.titol).join("; ")));
+    if (T.fauna.length || T.flora.length) p.push(t("Espècies característiques: {0}.", [...T.flora.slice(0, 3), ...T.fauna.slice(0, 3)].map(nom).join(", ")));
+    if (T.llegendes.length) p.push(t("Llegendes: {0}.", T.llegendes.slice(0, 3).map(x => x.titol).join(", ")));
+    if (p.length) R.zona = p.join(" ");
+    return R;
   }
   // text breu per explicar a un punt, a partir del material més proper
   function perExplicar(g, w) {
     if (!g) return "";
     const PRI = {historia: 0, arqueologia: 0, llegendes: 0, paleontologia: 1, natura: 2, geologia: 3, flora: 4, fauna: 4};
     const it = TEMES.flatMap(k => g.temes[k].filter(x => x.lat != null).map(x => ({...x, tema: k, d: hav(w.lat, w.lon, x.lat, x.lon)}))).filter(x => x.d < 900 && x.text && x.text.length > 30).sort((a, b) => (PRI[a.tema] - PRI[b.tema]) || a.d - b.d)[0];
-    return it ? `${it.titol}: ${it.text}` : "";
+    if (!it) return "";
+    const segon = TEMES.flatMap(k => g.temes[k].filter(x => x.lat != null && x !== it && x.titol !== it.titol).map(x => ({...x, tema: k, d: hav(w.lat, w.lon, x.lat, x.lon)}))).filter(x => x.d < 700 && (x.text || "").length > 60 && x.tema !== "flora" && x.tema !== "fauna").sort((a, b) => valor(b) - valor(a))[0];
+    return `${it.titol}${it.meta ? " (" + it.meta + ")" : ""}: ${primera(it.text, 2)}` + (segon ? ` ${t("A prop")}: ${segon.titol} — ${primera(segon.text)}` : "");
   }
-  return {TEMES, recull, perExplicar, wikidata, llenguaLocal};
+  return {TEMES, recull, perExplicar, wikidata, llenguaLocal, resums};
 })();

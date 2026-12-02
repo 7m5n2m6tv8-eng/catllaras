@@ -51,6 +51,9 @@ RULES: Use ONLY the data provided (route, state, weather, verified answer). If d
     const pls = (ruta.plansCalc || []).filter(p => p.dia === d); if (pls.length) s += `PLANS B/C: ` + pls.map(p => `${p.codi} ${nomPla(p)} from ${p.desdeCodi}: ${fmtKm(p.dist || 0)} ${fmtDur(p.min)}`).join("; ") + "\n";
     if (f.llindars) s += `THRESHOLDS: ` + f.llindars.map(l => `${l.factor}: ${l.llindar} → ${l.pla}`).join("; ") + "\n";
     if (ruta.cob && ruta.cob[d]) s += `MOBILE COVERAGE (estimated): ${ruta.cob[d].pct}% of route; without coverage: ${ruta.cob[d].trams.map(x => x.de + "–" + x.a).join(", ") || "none long"}.\n`;
+    const gd = ruta.guia || {}, rs = gd.resums || {};
+    if (rs.clima) s += `CLIMATE NORMALS: ${rs.clima}\n`; if (rs.senders) s += `WAYMARKED TRAILS: ${rs.senders}\n`; if (rs.zona) s += `AREA: ${rs.zona}\n`;
+    for (const k of ["historia", "llegendes", "arqueologia", "paleontologia", "geologia", "natura", "flora", "fauna"]) if (rs[k]) s += `${k.toUpperCase()}: ${rs[k].replace(/\n/g, " ").slice(0, 600)}\n`;
     s += `WEATHER: ${meteo.resum(ruta, an, d)}\nNOW ${fmtHora(E.ara)} · phase: ${E.fase.txt}.`;
     if (seg && seg.m != null) s += ` Position km ${(seg.m / 1000).toFixed(2)}, delay ${fmtDur(seg.retard)}.${seg.next ? ` Next ${seg.next.w.codi} ${seg.next.w.nom} in ${fmtKm(seg.next.dist, 2)}, ETA ${fmtHora(seg.next.eta)}.` : ""}${seg.fi ? ` End in ${fmtKm(seg.fi.dist)}, ETA ${fmtHora(seg.fi.eta)}.` : ""}`;
     return s;
@@ -70,7 +73,7 @@ RULES: Use ONLY the data provided (route, state, weather, verified answer). If d
     cob: ["cobertura", "couverture", "netz", "empfang", "coverage", "signal", "senyal", "senal", "mobil", "movil", "telefon"],
     material: ["material", "motxilla", "mochila", "portar", "llevar", "equip", "sac a dos", "rucksack", "ausrust", "gear", "pack", "bring"],
     riscos: ["risc", "riesgo", "perill", "peligro", "seguretat", "seguridad", "dificil", "dificultat", "dificultad", "exposat", "risque", "danger", "difficult", "risiko", "gefahr", "schwierig", "risk", "safety"],
-    explicar: ["explic", "interpret", "histor", "curiosit", "geolog", "flora", "fauna", "patrimon", "que hi ha", "que hay", "llegend", "leyend", "legend", "sage", "arqueo", "archeo", "archao", "paleo", "fossil", "animal", "planta", "plant", "pflanze", "tier", "oiseau", "ocell", "pajaro", "vogel", "bird"],
+    explicar: ["natur", "paisat", "paisaj", "paysage", "landschaft", "landscape", "roca", "rock", "explic", "interpret", "histor", "curiosit", "geolog", "flora", "fauna", "patrimon", "que hi ha", "que hay", "llegend", "leyend", "legend", "sage", "arqueo", "archeo", "archao", "paleo", "fossil", "animal", "planta", "plant", "pflanze", "tier", "oiseau", "ocell", "pajaro", "vogel", "bird"],
     resum: ["briefing", "resum", "resumen", "resume", "zusammenfassung", "summary", "fitxa", "ficha", "fiche", "quants km", "cuantos km", "desnivell", "desnivel", "denivele", "hohenmeter", "elevation gain", "distancia", "distance", "durada", "duracion", "duree", "dauer", "duration", "mide"]
   };
   function local(pregunta) {
@@ -88,6 +91,10 @@ RULES: Use ONLY the data provided (route, state, weather, verified answer). If d
       if (tr) out.push(t("Tram següent {0}→{1}: {2}, +{3}/−{4} m, pendent màx. {5} %, {6}.", tr.de, tr.a, fmtKm(tr.dist, 2), Math.round(tr.up), Math.round(tr.dn), Math.round(Math.abs(tr.pendMax)), fmtDur(tr.min)));
       if (x.seguretat) out.push("⚠ " + x.seguretat); if (x.explicar) out.push(t("Per explicar") + ": " + x.explicar); if (x.pregunta) out.push(t("Pregunta") + ": " + x.pregunta);
       return {text: out.join("\n"), fonts: F}; } }
+    const g0 = ruta.guia || {}, rs0 = g0.resums || {};
+    if (hi(q, ["senyal", "marca", "marques", "gr ", "pr ", "sl ", "balis", "balisage", "markier", "waymark", "sender", "sendero", "trail"]) && rs0.senders) return {text: rs0.senders, fonts: ["OpenStreetMap"]};
+    if (hi(q, ["clima", "climat", "klima", "climate", "normal", "habitual", "sol fer", "suele hacer", "fait d", "typisch", "usually"])) return {text: rs0.clima || t("Encara no hi ha dades de clima: genera la fitxa amb connexió."), fonts: ["Open-Meteo ERA5"]};
+    if (hi(q, ["acces", "acceso", "zugang", "anfahrt", "anreise", "parking", "aparca", "transport", "autobus", " bus", "tren ", "train", " zug", "com arribar", "com s hi arriba", "com hi arribem", "como llegar", "como se llega", "como llego", "como llegamos al inicio", "how to get", "how do we get", "comment aller", "comment s y rendre", "wie kommt man"])) { const pr = rs0.practica ? rs0.practica + "\n" : ""; const pl = (ruta.osm && ruta.osm.accessos || []).filter(a => a.tipus !== "pista" && a.nom).slice(0, 3).map(a => a.nom); return {text: pr + (pl.length ? t("Accessos amb vehicle a prop") + ": " + [...new Set(pl)].join(", ") + "." : "") || t("Sense informació pràctica desada."), fonts: ["Wikivoyage", "OpenStreetMap"]}; }
     if (hi(q, K.cob)) {
       const c = ruta.cob && ruta.cob[d];
       if (!c) return {text: t("Encara no he calculat la cobertura d'aquesta ruta: pestanya 112 → «Calcular la cobertura» (cal connexió una vegada)."), fonts: []};
@@ -142,7 +149,8 @@ RULES: Use ONLY the data provided (route, state, weather, verified answer). If d
     if (hi(q, K.riscos)) { out.push((f.riscos || []).map(r => `**${r.risc}** (${r.on}): ${r.mesura}. ${t("Llindar")}: ${r.llindar}`).join("\n") || t("Encara no hi ha matriu de riscos: genera la fitxa.")); return {text: out.join("\n"), fonts: F}; }
     if (hi(q, K.explicar)) {
       const g = ruta.guia; let tema = null;
-      for (const [k, ks] of Object.entries({llegendes: ["llegend", "leyend", "legend", "sage"], arqueologia: ["arqueo", "archeo", "archao"], paleontologia: ["paleo", "fossil"], geologia: ["geolog"], flora: ["flora", "planta", "plant", "pflanze", "arbre", "arbol", "tree"], fauna: ["fauna", "animal", "ocell", "pajaro", "oiseau", "vogel", "bird", "tier"], historia: ["histor", "patrimon"]})) if (hi(q, ks)) tema = k;
+      for (const [k, ks] of Object.entries({llegendes: ["llegend", "leyend", "legend", "sage"], arqueologia: ["arqueo", "archeo", "archao"], paleontologia: ["paleo", "fossil"], geologia: ["geolog", "roca", "roque", "gestein", "rock", "relleu", "relieve"], natura: ["natur", "paisat", "paisaj", "paysage", "landschaft", "landscape", "espai protegit", "espacio protegido"], flora: ["flora", "planta", "plant", "pflanze", "arbre", "arbol", "tree"], fauna: ["fauna", "animal", "ocell", "pajaro", "oiseau", "vogel", "bird", "tier"], historia: ["histor", "patrimon"]})) if (hi(q, ks)) tema = k;
+      if (g && tema && g.resums && g.resums[tema]) return {text: g.resums[tema], fonts: g.fonts};
       if (g && tema && g.temes[tema] && g.temes[tema].length) { out.push(`**${t(tema)}**:`); g.temes[tema].slice(0, 4).forEach(x => out.push(`• **${x.titol}**: ${x.text}`)); return {text: out.join("\n"), fonts: g.fonts}; }
       if (tema) return {text: g ? t("No s'ha trobat informació fiable d'aquest tema a la zona.") : t("Encara no hi ha guia d'interpretació. Genera-la amb connexió i quedarà desada per consultar-la sense cobertura."), fonts: g ? g.fonts : []};
       const x = seg && seg.next ? seg.next.w : w.find(y => y.explicar) || w[0];
@@ -251,10 +259,28 @@ RULES: Use ONLY the data provided (route, state, weather, verified answer). If d
     const pais = paisDe(ans[0].pts[0][0], ans[0].pts[0][1]); (EMERG[pais] || []).forEach(e => tels.push({nom: t(e[0]), tel: e[1], font: t(e[2])}));
     serveis.sort((a, b) => ({hospital: 0, clinic: 1, doctors: 2, mountain_rescue: 0, ambulance_station: 1, police: 3, pharmacy: 4}[a.tipus] ?? 5) - ({hospital: 0, clinic: 1, doctors: 2, mountain_rescue: 0, ambulance_station: 1, police: 3, pharmacy: 4}[b.tipus] ?? 5)).slice(0, 6).forEach(s => tels.push({nom: `${t(s.tipus)} · ${s.nom}${s.lloc ? " (" + s.lloc + ")" : ""}`, tel: s.tel, font: "OpenStreetMap"}));
     (ruta.osm && ruta.osm.pois || []).filter(p => p.cat === "refugi" && p.tel).slice(0, 3).forEach(p => tels.push({nom: t("Refugi") + " · " + p.nom, tel: p.tel, font: "OpenStreetMap"}));
-    const zona = {descripcio: [prot.length ? t("Espais protegits") + ": " + prot.join(", ") + "." : "", ruta.guia && ruta.guia.temes.historia.length ? t("Llocs d'interès") + ": " + ruta.guia.temes.historia.slice(0, 6).map(x => x.titol).join(", ") + "." : ""].filter(Boolean).join(" "),
+    const zona = {descripcio: ruta.guia && ruta.guia.resums && ruta.guia.resums.zona ? ruta.guia.resums.zona : [prot.length ? t("Espais protegits") + ": " + prot.join(", ") + "." : "", ruta.guia && ruta.guia.temes.historia.length ? t("Llocs d'interès") + ": " + ruta.guia.temes.historia.slice(0, 6).map(x => x.titol).join(", ") + "." : ""].filter(Boolean).join(" "),
       normativa: prot.length ? t("Ruta dins d'espais protegits: consulta la normativa d'accés, grups, gossos, foc i acampada de cada espai.") : t("A confirmar: regulació d'accés, caça i risc d'incendi.")};
     const mideD = ruta.dies.map(d => d.mide).filter(Boolean), mideR = mideD.length ? {medi: Math.max(...mideD.map(m => m.medi)), itinerari: Math.max(...mideD.map(m => m.itinerari || 0)) || null, desplacament: Math.max(...mideD.map(m => m.desplacament)), esforc: tt.esforc, estimat: true} : {esforc: tt.esforc};
-    return {resum, riscos, llindars, material: {grup, persona}, briefing, zona, telefons: tels, mide: mideR, generat: {ts: Date.now(), font: "expert", lang: LANG}};
+    const g = ruta.guia || {}, rs = g.resums || {};
+    const zonaPrac = [rs.senders, rs.clima].filter(Boolean).join("\n");
+    const brief2 = briefing + (rs.senders ? "\n\n" + rs.senders : "") + (rs.clima ? "\n" + rs.clima : "");
+    if (g.clima && g.clima.neu > 20 && !riscos.some(r => /neu|nieve|snow|neige|schnee/i.test(r.risc))) riscos.splice(1, 0, {risc: t("Neu i glaç"), on: t("Trams alts i obagues"), mesura: t("Microcrampons, bastons i ritme lent"), llindar: t("Neu dura o placa de glaç: pla B")});
+    return {resum, riscos, llindars, material: {grup, persona}, briefing: brief2, zona, zonaPrac, telefons: tels, enllacos: enllacosOficials(ans[0].pts[0][0], ans[0].pts[0][1], ruta.osm), mide: mideR, generat: {ts: Date.now(), font: "expert", lang: LANG}};
+  }
+  // fonts oficials per consultar abans de sortir, segons el país i la regió
+  function enllacosOficials(lat, lon, osmD) {
+    const p = paisDe(lat, lon), L = [], cat = lat > 40.5 && lat < 42.9 && lon > 0.15 && lon < 3.35, pir = lat > 42.3 && lat < 43.3;
+    if (p === "es") { L.push(["AEMET · avisos", "https://www.aemet.es/es/eltiempo/prediccion/avisos"], ["AEMET · montaña", "https://www.aemet.es/es/eltiempo/prediccion/montana"]); if (pir) L.push(["AEMET · aludes", "https://www.aemet.es/es/eltiempo/prediccion/montana/boletin_peligro_aludes"]); }
+    if (cat) L.push(["Meteocat", "https://www.meteo.cat"], ["ICGC · allaus", "https://www.icgc.cat"]);
+    if (p === "fr") L.push(["Météo-France · montagne", "https://meteofrance.com/meteo-montagne"], ["Vigilance Météo-France", "https://vigilance.meteofrance.fr"]);
+    if (p === "ad") L.push(["Meteo Andorra", "https://www.meteo.ad"]);
+    if (p === "it") L.push(["AINEVA · valanghe", "https://www.aineva.it"]);
+    if (p === "ch") L.push(["MeteoSchweiz", "https://www.meteoswiss.admin.ch"], ["SLF · Lawinen", "https://www.slf.ch"]);
+    if (p === "at" || p === "de") L.push(["Lawinen.report", "https://lawinen.report"], ["DWD", "https://www.dwd.de"]);
+    L.push(["EFFIS · " + t("risc d'incendi"), "https://forest-fire.emergency.copernicus.eu"]);
+    for (const e of (osmD && osmD.protegits || [])) if (e.web) L.push([e.nom, e.web]);
+    return L;
   }
   // telèfons d'emergència i rescat de muntanya per país (fonts oficials)
   const EMERG = {
@@ -317,6 +343,10 @@ RULES: Use ONLY the data provided (route, state, weather, verified answer). If d
     pas(t("MIDE estimat i orientació dels trams (solell / obaga)"));
     // 7. interpretació
     if (on) { try { sub(t("Buscant història, llegendes, flora i fauna…")); ruta.guia = await guia.recull(ruta, ans.flatMap(a => a ? a.wpts : []), ruta.osm, LANG, x => sub(x)); const n = guia.TEMES.reduce((s, k) => s + ruta.guia.temes[k].length, 0); pas(t("Guia d'interpretació: {0} elements ({1})", n, ruta.guia.fonts.join(", "))); } catch (e) { pas(t("Interpretació: sense dades ara"), false); } }
+    // 7b. redacció dels resums amb IA, si n'hi ha (al mòbil o Claude); si no, es queden els del sistema expert
+    if (ruta.guia && ruta.guia.resums && (llm || (cfg.clau && on && cfg.motor === "auto"))) {
+      try { sub(t("Millorant els resums amb IA…")); ruta.guia.resumsBase = {...ruta.guia.resums}; for (const [k, v] of Object.entries(ruta.guia.resums)) ruta.guia.resums[k] = await redacta(v, k) || v; pas(t("Resums redactats amb IA")); } catch (e) {}
+    }
     // 8. cobertura
     if (on) {
       try { sub(t("Calculant la cobertura mòbil…")); const llocs = await cobertura.antenes(ruta.dies.flatMap(d => d.pts.filter((p, i) => i % 5 === 0)), 12000, (a, b) => sub(t("Antenes: {0}/{1} teselles", a, b)));
@@ -332,6 +362,13 @@ RULES: Use ONLY the data provided (route, state, weather, verified answer). If d
     // 11. Claude (complement opcional)
     if (cfg.clau && on && cfg.motor === "auto") { try { sub(t("Claude revisa i redacta…")); const j = await fitxaClaude(ruta, analitzaFn(ruta).filter(Boolean)); aplicaClaude(ruta, analitzaFn(ruta).filter(Boolean), j); pas(t("Textos revisats per Claude")); } catch (e) { pas("Claude: " + (e.message || e), false); } }
     return ruta;
+  }
+  // reescriu un resum com un paràgraf fluid per explicar al grup, sense afegir fets
+  async function redacta(text, tema) {
+    const ord = `Rewrite these notes about "${tema}" along a hiking route as one fluent paragraph (max 130 words) in ${NOM_LANG[LANG]}, for a mountain guide to tell the group. Keep ONLY facts present in the notes, keep proper names and dates, no lists, no links, no invented facts.\n\nNOTES:\n${text}`;
+    if (llm) { const r = await llm.chat.completions.create({messages: [{role: "user", content: ord + " /no_think"}], temperature: .2, max_tokens: 400}); return (r.choices[0].message.content || "").replace(/<think>[\s\S]*?<\/think>/g, "").trim(); }
+    const c = await client(), r = await c.beta.messages.create({model: MODEL, max_tokens: 4000, betas: ["server-side-fallback-2026-07-01"], fallbacks: "default", output_config: {effort: "low"}, messages: [{role: "user", content: ord}]});
+    if (r.stop_reason === "refusal") return null; return r.content.filter(b2 => b2.type === "text").map(b2 => b2.text).join("").trim();
   }
   // ---------- Claude: esquema i aplicació ----------
   const Sx = (p, r) => ({type: "object", additionalProperties: false, properties: p, required: r || Object.keys(p)}), STR = {type: "string"}, ARR = i => ({type: "array", items: i});

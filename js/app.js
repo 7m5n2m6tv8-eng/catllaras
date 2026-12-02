@@ -1,7 +1,7 @@
 // Fita · aplicació: biblioteca de rutes, importació de GPX, pantalles (Ara, Mapa, Guia, Fitxa, Meteo, 112),
 // assistent IA, edició de la fitxa, impressió i mode prova. Tots els textos passen per t() (5 idiomes).
 "use strict";
-const VERSIO = "2.0.0";
+const VERSIO = "2.1.0";
 let R = null, ANS = [], D = 0, PLA = "A", VISTA = store.get("vista", "rutes"), LLISTA = [], estatOff = null, perfilAra = null, perfilFitxa = null;
 let tramDe = "pos", tramA = null, temaGuia = store.get("temaGuia", "aprop");
 const C = id => document.getElementById(id);
@@ -289,7 +289,7 @@ function pintaGuia() {
     const p = S.gps ? {lat: S.gps.lat, lon: S.gps.lon} : S.next ? S.next.w : A.wpts[0];
     const tots = guia.TEMES.flatMap(k => g.temes[k].filter(x => x.lat != null).map(x => ({...x, tema: k, d: hav(p.lat, p.lon, x.lat, x.lon)}))).sort((a, b) => a.d - b.d).slice(0, 10);
     const w = S.next ? S.next.w : A.wpts[0];
-    h += `<div class="card"><h2>${S.gps ? t("A prop de la teva posició") : t("A prop de {0}", w.codi + " " + w.nom)}</h2>${w.explicar ? `<p class="small"><b>${w.codi}:</b> ${esc(w.explicar)}</p>` : ""}${w.pregunta ? `<p class="small"><b>${t("Pregunta per al grup")}:</b> ${esc(w.pregunta)}</p>` : ""}${tots.map(x => item({...x, titol: t(x.tema).toUpperCase() + " · " + x.titol})).join("") || `<p class="small mut">${t("Res a menys d'uns quilòmetres.")}</p>`}</div>`;
+    h += `<div class="card"><h2>${S.gps ? t("A prop de la teva posició") : t("A prop de {0}", w.codi + " " + w.nom)}</h2>${w.explicar || guia.perExplicar(g, w) ? `<p class="small"><b>${w.codi}:</b> ${esc(w.explicar || guia.perExplicar(g, w))}</p>` : ""}${w.pregunta ? `<p class="small"><b>${t("Pregunta per al grup")}:</b> ${esc(w.pregunta)}</p>` : ""}${tots.map(x => item({...x, titol: t(x.tema).toUpperCase() + " · " + x.titol})).join("") || `<p class="small mut">${t("Res a menys d'uns quilòmetres.")}</p>`}</div>`;
     // flora i fauna de la zona sempre útils
     if (g.temes.fauna.length || g.temes.flora.length) h += `<div class="card"><h2>${t("Flora i fauna de la zona")}</h2>${[...g.temes.flora.slice(0, 3), ...g.temes.fauna.slice(0, 3)].map(item).join("")}</div>`;
   } else if (temaGuia === "punts") {
@@ -297,10 +297,13 @@ function pintaGuia() {
       ${g && g.perPunt[w.id] && g.perPunt[w.id].length ? `<p class="xs mut">${t("Relacionat")}: ${g.perPunt[w.id].map(x => esc(x.titol)).join(" · ")}</p>` : ""}<button class="btn sm ghost" data-llegeix="${w.id}">🔈 ${t("Llegir")}</button></div>`).join("");
   } else if (temaGuia === "briefing") {
     h += `<div class="card"><h2>${t("Briefing")} <span class="dreta"><button class="btn sm ghost" id="llegeixBrief">🔈 ${t("Llegir")}</button></span></h2><p class="small">${f.briefing ? ia.md(f.briefing) : t("Genera la fitxa per tenir el briefing.")}</p></div>`;
+    if (g && g.resums && g.resums.zona) h += `<div class="card"><h2>${t("La zona en poques paraules")}</h2><p class="small">${ia.md(g.resums.zona)}</p></div>`;
+    if (g && g.resums && (g.resums.senders || g.resums.clima || g.resums.practica)) h += `<div class="card"><h2>${t("Dades de la zona")}</h2>${["senders", "clima", "practica"].map(k => g.resums[k] ? `<p class="small">${ia.md(g.resums[k])}</p>` : "").join("")}</div>`;
     if (f.resum) h += `<div class="card"><h2>${t("La ruta")}</h2><p class="small">${esc(f.resum)}</p>${f.zona && f.zona.descripcio ? `<p class="small">${esc(f.zona.descripcio)}</p>` : ""}${f.zona && f.zona.normativa ? `<p class="small"><b>${t("Normativa")}:</b> ${esc(f.zona.normativa)}</p>` : ""}</div>`;
   } else {
-    const L = g.temes[temaGuia] || [], p = S.gps ? {lat: S.gps.lat, lon: S.gps.lon} : null;
-    h += `<div class="card">${L.length ? L.map(x => item({...x, d: p && x.lat != null ? hav(p.lat, p.lon, x.lat, x.lon) : null})).join("") : `<p class="small mut">${t("No s'ha trobat informació fiable d'aquest tema a la zona.")}</p>`}</div>`;
+    const L = g.temes[temaGuia] || [], p = S.gps ? {lat: S.gps.lat, lon: S.gps.lon} : null, rs = g.resums && g.resums[temaGuia];
+    if (rs) h += `<div class="card"><h2>${t("Resum")} <span class="dreta"><button class="btn sm ghost" data-llegeixtext="${temaGuia}">🔈 ${t("Llegir")}</button></span></h2><p class="small" style="line-height:1.55">${ia.md(rs)}</p></div>`;
+    h += L.length ? `<div class="card"><details ${rs ? "" : "open"}><summary class="small" style="color:var(--blue);font-weight:700">${t("Detall i fonts ({0})", L.length)}</summary>${L.map(x => item({...x, d: p && x.lat != null ? hav(p.lat, p.lon, x.lat, x.lon) : null})).join("")}</details></div>` : `<div class="card"><p class="small mut">${t("No s'ha trobat informació fiable d'aquest tema a la zona.")}</p></div>`;
   }
   if (g) h += `<p class="xs mut">${t("Fonts")}: ${g.fonts.join(", ")} · ${new Date(g.ts).toLocaleDateString(LOCALE[LANG])}${g.lang !== LANG ? " · " + t("preparada en un altre idioma: torna a generar-la") : ""}</p>`;
   el.innerHTML = h;
@@ -350,6 +353,8 @@ function pintaFitxa() {
   if (f.llindars) h += `<div class="card"><h2>${t("Llindars que activen B o C")}</h2><div class="scroll"><table><tr><th>${t("Factor")}</th><th>${t("Llindar")}</th><th>${t("Pla")}</th></tr>${f.llindars.map(l => `<tr><td>${esc(l.factor)}</td><td>${esc(l.llindar)}</td><td><b>${esc(l.pla)}</b></td></tr>`).join("")}</table></div></div>`;
   if (f.riscos) h += `<div class="card"><h2>${t("Matriu de riscos")}</h2>${f.riscos.map(r => `<div class="wp"><b>${esc(r.risc)}</b><div class="small"><b>${t("On")}:</b> ${esc(r.on)}</div><div class="small"><b>${t("Mesura")}:</b> ${esc(r.mesura)}</div><div class="small warn"><b>${t("Llindar")}:</b> ${esc(r.llindar)}</div></div>`).join("")}</div>`;
   if (f.material) { const ck = store.get("mat_" + R.id, {}); h += `<div class="card chk"><h2>${t("Material")}</h2><h3 style="margin-top:0">${t("Grup (guia)")}</h3>${f.material.grup.map((x, i) => `<label><input type="checkbox" data-mat="g${i}" ${ck["g" + i] ? "checked" : ""}><span>${esc(x)}</span></label>`).join("")}<h3>${t("Cada persona")}</h3>${f.material.persona.map((x, i) => `<label><input type="checkbox" data-mat="p${i}" ${ck["p" + i] ? "checked" : ""}><span>${esc(x)}</span></label>`).join("")}</div>`; }
+  const gR = R.guia && R.guia.resums || {};
+  if (gR.clima || gR.senders || gR.practica || f.enllacos) h += `<div class="card"><h2>${t("Dades de la zona")}</h2>${gR.senders ? `<p class="small">🥾 ${ia.md(gR.senders)}</p>` : ""}${gR.clima ? `<p class="small">🌡 ${ia.md(gR.clima)}</p>` : ""}${gR.practica ? `<p class="small">🚗 ${ia.md(gR.practica)}</p>` : ""}${f.enllacos ? `<h3>${t("Fonts oficials a consultar")}</h3><div class="enll">${f.enllacos.map(([n, u]) => `<a href="${esc(u)}" target="_blank" rel="noopener">${esc(n)} ↗</a>`).join("")}</div>` : ""}</div>`;
   if (f.telefons) h += `<div class="card"><h2>${t("Telèfons")}</h2>${f.telefons.map(x => `<div class="fila nw" style="padding:6px 0;border-bottom:1px solid var(--line)"><span class="esp small"><b>${esc(x.nom)}</b><br><span class="xs mut">${esc(x.font || "")}</span></span><a class="btn sm" href="tel:${esc(String(x.tel).replace(/\s/g, ""))}">${esc(x.tel)}</a></div>`).join("")}</div>`;
   const fonts = [t("Track: GPX importat"), t("Temps: MIDE (FEDME) × ritme del grup"), t("Sol: càlcul astronòmic NOAA"), t("Relleu: Terrarium (Mapzen/AWS)")];
   if (R.osm) fonts.push("© OpenStreetMap contributors"); if (R.guia) fonts.push(...R.guia.fonts); if (R.cob) fonts.push("OpenCelliD (CC BY-SA)"); if (meteo.dades(R.id)) fonts.push("Open-Meteo");
@@ -590,7 +595,7 @@ function lliga() {
   C("btExemple").onclick = exemple;
   C("fCopia").onchange = async e => { const f = e.target.files[0]; if (!f) return; try { const r = JSON.parse(await f.text()); if (!r.dies) throw new Error(t("No és una còpia de Fita")); r.id = r.id || uid(); await db.desa(r); await carregaLlista(); await obre(r.id, "fitxa"); avis(t("Ruta restaurada")); } catch (er) { avis(er.message, "bad"); } };
   document.addEventListener("click", async e => {
-    const x = e.target.closest("[data-obre],[data-esborra],[data-copia],[data-dia],[data-pla],[data-hisom],[data-edita],[data-seguir],[data-treupla],[data-tanca],[data-ves],[data-genera],[data-capa],[data-estil],[data-tema],[data-llegeix]"); if (!x) return;
+    const x = e.target.closest("[data-obre],[data-esborra],[data-copia],[data-dia],[data-pla],[data-hisom],[data-edita],[data-seguir],[data-treupla],[data-tanca],[data-ves],[data-genera],[data-capa],[data-estil],[data-tema],[data-llegeix],[data-llegeixtext]"); if (!x) return;
     const ds = x.dataset;
     if (ds.obre) await obre(ds.obre, "ara");
     else if (ds.esborra) { if (confirm(t("Esborrar aquesta ruta del mòbil?"))) { await db.esborra(ds.esborra); if (R && R.id === ds.esborra) { R = null; ANS = []; store.del("rutaActiva"); mapa.setRuta(null, []); } await carregaLlista(); pintaTot(); } }
@@ -607,6 +612,7 @@ function lliga() {
     else if (ds.capa) { mapa.posaCapa(ds.capa); obreCapes(); }
     else if (ds.estil) { mapa.posaEstil(ds.estil); obreCapes(); }
     else if (ds.tema) { temaGuia = ds.tema; store.set("temaGuia", ds.tema); pintaGuia(); }
+    else if (ds.llegeixtext) { const rs = R.guia && R.guia.resums && R.guia.resums[ds.llegeixtext]; if (rs) parla(rs.replace(/•/g, "")); }
     else if (ds.llegeix) { const w = an().wpts.find(y => y.id === ds.llegeix); if (w) parla([w.nom, w.explicar, w.pregunta].filter(Boolean).join(". ")); }
   });
   document.addEventListener("change", async e => {

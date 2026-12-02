@@ -38,7 +38,12 @@ const osm = (() => {
     way["highway"~"^(primary|secondary|tertiary|unclassified|residential|service|track|path|footway|bridleway|steps)$"](${bbA});out geom tags;
     nwr["boundary"="protected_area"](${bb});out tags center;nwr["leisure"="nature_reserve"](${bb});out tags center;
     nwr["amenity"~"^(hospital|clinic|doctors|pharmacy|police)$"](${bbS});out center tags;nwr["emergency"~"^(ambulance_station|mountain_rescue)$"](${bbS});out center tags;`;
-    const j = await overpass(q), pois = [], accessos = [], xarxa = [], protegits = [], serveis = [];
+    const j = await overpass(q), pois = [], accessos = [], xarxa = [], protegits = [], serveis = [], senders = [];
+    try {
+      const pas = Math.max(1, Math.floor(totsPts.length / 120)), linia = totsPts.filter((p, i) => i % pas === 0).map(p => p[0].toFixed(5) + "," + p[1].toFixed(5)).join(",");
+      const r = await overpass(`[out:json][timeout:40];way(around:25,${linia})["highway"];rel(bw)["route"~"^(hiking|foot)$"];out tags;`);
+      for (const el of r.elements || []) { const tg = el.tags || {}; senders.push({nom: nomL(tg, lang) || tg.ref || "", ref: tg.ref || "", xarxa: tg.network || "", operador: tg.operator || "", marca: tg["osmc:symbol"] || "", web: tg.website || ""}); }
+    } catch (e) {}
     for (const el of j.elements || []) {
       const t = el.tags || {}, lat = el.lat ?? (el.center && el.center.lat), lon = el.lon ?? (el.center && el.center.lon);
       if (el.type === "way" && t.highway && el.geometry) {
@@ -56,7 +61,7 @@ const osm = (() => {
     }
     for (const p of pois.filter(p => p.cat === "poble" && p.lloc !== "isolated_dwelling")) accessos.push({lat: p.lat, lon: p.lon, tipus: "poble", nom: p.nom});
     const vistos = new Set();
-    return {pois, accessos, xarxa, protegits: protegits.filter(p => !vistos.has(p.nom) && vistos.add(p.nom)), serveis, ts: Date.now(), lang, font: "© OpenStreetMap contributors (ODbL)"};
+    return {pois, accessos, xarxa, senders, protegits: protegits.filter(p => !vistos.has(p.nom) && vistos.add(p.nom)), serveis, ts: Date.now(), lang, font: "© OpenStreetMap contributors (ODbL)"};
   }
   // Articles de la Viquipèdia a prop dels punts (idioma ca). Una consulta per zona de ≤ 9 km (pocs accessos a l'API).
   async function viquipedia(punts, lang = "ca") {
