@@ -40,7 +40,6 @@ L'assistent porta de base el que s'ha après de la fitxa del Catllaràs i dels c
 | `js/gpx.js`, `js/db.js`, `js/util.js` | GPX/KML, rutes desades al mòbil (IndexedDB) i utilitats |
 | `sw.js` | Funcionament sense cobertura (canvieu `VERSIO` en publicar) |
 | `gpx/` | Ruta d'exemple (travessa del Catllaràs, 2 dies, plans B i C) |
-| `antiga/` | La primera app, només per al Catllaràs |
 
 ## Fonts i llicències
 
