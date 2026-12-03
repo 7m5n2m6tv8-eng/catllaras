@@ -421,6 +421,9 @@ ${JSON.stringify(esquema)}`;
   function aplicaGuia(ruta, ans, text) {
     const i = text.indexOf("{"), j = text.lastIndexOf("}"); if (i < 0 || j < i) throw new Error(t("No hi ha cap JSON a la resposta."));
     let o; try { o = JSON.parse(text.slice(i, j + 1)); } catch (e) { throw new Error(t("La resposta no és un JSON vàlid: torna-la a demanar.")); }
+    return aplicaGuiaObj(ruta, ans, o);
+  }
+  function aplicaGuiaObj(ruta, ans, o) {
     if (!o || typeof o !== "object") throw new Error(t("La resposta no és un JSON vàlid: torna-la a demanar."));
     if (!ruta.guia) throw new Error(t("Primer prepara la guia amb connexió."));
     const net = (v, n = 2500) => typeof v === "string" ? v.replace(/<[^>]*>/g, "").trim().slice(0, n) : "", llista = (v, n = 8) => Array.isArray(v) ? v.map(x => net(x, 300)).filter(Boolean).slice(0, n) : [];
@@ -433,6 +436,73 @@ ${JSON.stringify(esquema)}`;
     if (!n) throw new Error(t("La resposta no té cap text de la guia. Torna-la a demanar."));
     ruta.guia.ia = {ts: Date.now(), lang: LANG, zona: net(o.zona, 1500), temes, fils, punts, avisos: llista(o.avisos, 10)};
     return {temes: Object.keys(temes).length, punts: Object.keys(punts).length, fils: fils.length};
+  }
+  // ---------- IA gratuïta automàtica, sense clau (Pollinations: text.pollinations.ai, compatible amb OpenAI) ----------
+  // El pla anònim talla cada resposta a ~1.500 tokens: per això tot es demana a trossos petits i l'app els ajunta.
+  // Si un tros es talla, es parteix en dos i es torna a demanar.
+  const IA_GRATIS = "https://text.pollinations.ai/openai";
+  const espera = ms => new Promise(r => setTimeout(r, ms));
+  const grups = (L, n) => { const o = []; for (let i = 0; i < L.length; i += n) o.push(L.slice(i, i + n)); return o; };
+  // el pla gratuït respon 1 cop cada 45 s per connexió: si toca esperar, s'espera el temps que diu el servei (amb compte enrere)
+  async function demanaJSON(prompt, espera_) {
+    for (let k = 0, errs = 0; k < 14; k++) {
+      const ac = new AbortController(), tm = setTimeout(() => ac.abort(), 150000); let r;
+      try { r = await fetch(IA_GRATIS, {method: "POST", headers: {"Content-Type": "application/json"}, signal: ac.signal,
+        body: JSON.stringify({model: "openai", messages: [{role: "user", content: prompt}], response_format: {type: "json_object"}})}); }
+      catch (e) { clearTimeout(tm); if (!navigator.onLine) throw new Error(t("Cal connexió per fer servir la IA gratuïta.")); if (++errs > 3) break; await espera(4000); continue; }
+      clearTimeout(tm);
+      if (r.status === 402 || r.status === 429) { const s = Math.min(90, (+r.headers.get("Retry-After") || 45) + 2); for (let q = s; q > 0; q--) { espera_ && espera_(q); await espera(1000); } espera_ && espera_(0); continue; }
+      if (r.status >= 500) { if (++errs > 3) break; await espera(8000); continue; }
+      if (!r.ok) throw new Error(t("La IA gratuïta no està disponible ara ({0}). Fes servir el xat.", r.status));
+      const j = await r.json().catch(() => null), c = j && j.choices && j.choices[0]; if (!c) continue;
+      if (c.finish_reason === "length") return {tallat: true};
+      const txt = (c.message && c.message.content) || "", a = txt.indexOf("{"), b = txt.lastIndexOf("}");
+      try { return {o: JSON.parse(txt.slice(a, b + 1))}; } catch (e) { return {tallat: true}; }
+    }
+    throw new Error(t("La IA gratuïta no respon. Torna-ho a provar d'aquí a una estona o fes servir el xat."));
+  }
+  async function perTrossos(trossos, prog) {
+    const cua = [...trossos]; let fets = 0, total = cua.length, saltats = 0;
+    while (cua.length) {
+      const tr = cua.shift(); prog && prog(fets, total);
+      const r = await demanaJSON(tr.prompt(tr.items), s => prog && prog(fets, total, s));
+      if (r.tallat) { if (tr.items.length > 1) { const m = Math.ceil(tr.items.length / 2); cua.unshift({...tr, items: tr.items.slice(0, m)}, {...tr, items: tr.items.slice(m)}); total++; } else { fets++; saltats++; } continue; }
+      try { tr.junta(r.o, tr.items); } catch (e) {} fets++;
+    }
+    prog && prog(fets, total); return saltats;
+  }
+  const NORMES = () => `Write in ${NOM_LANG[LANG]}. Use the MATERIAL as your factual base; you may add well-established facts you are sure about. Never invent names, dates, legends, species or numbers. Do not change route figures. No links, no markdown except **bold**. Tone: warm, precise, professional, easy to say aloud. ANSWER ONLY with one JSON object, no text before or after.`;
+  // Guia d'interpretació automàtica
+  async function guiaAuto(ruta, ans, prog) {
+    const D = JSON.parse(promptGuia(ruta, ans).split("ROUTE AND MATERIAL (JSON):\n")[1].split("\n\nANSWER ONLY")[0]);
+    const ctx = {ruta: D.ruta, pais: D.pais, espais_protegits: D.espais_protegits, senders: D.senders};
+    const intro = `You are an experienced mountain guide and heritage interpreter (Tilden, Sam Ham's TORE) preparing the interpretation guide of a guided hike. ${NORMES()}`;
+    const out = {zona: "", temes: {}, fils: [], punts: [], avisos: []}, temesAmb = TEMES_G.filter(k => D.material[k] && D.material[k].length);
+    const titols = Object.fromEntries(temesAmb.map(k => [k, D.material[k].map(x => ({nom: x.nom, aprop: x.aprop, text: x.text ? x.text.slice(0, 110) : undefined}))]));
+    const aprop = codis => Object.fromEntries(temesAmb.map(k => [k, D.material[k].filter(x => x.aprop && codis.includes(x.aprop.split(" ")[0]))]).filter(([, v]) => v.length));
+    const trossos = [
+      {items: [0], prompt: () => `${intro}\nROUTE: ${JSON.stringify({...ctx, punts: D.punts.map(p => p.codi + " " + p.nom)})}\nMATERIAL: ${JSON.stringify(titols)}\nTASK: write "zona" (80–110 words overview of the area), "fils" (1 or 2 storylines: a thematic question that ties the day together, with a piece at 3–5 stops that really relate to it) and "avisos" (facts to check).\nJSON shape: ${JSON.stringify({zona: "...", fils: [{pregunta: "...", intro: "2 sentences", parades: [{codi: "P2", titol: "short", peca: "35–60 words"}], tancament: "2 sentences"}], avisos: ["..."]})}`,
+        junta: o => { out.zona = o.zona || ""; out.fils = o.fils || []; out.avisos = o.avisos || []; }},
+      ...grups(temesAmb, 3).map(g => ({items: g, prompt: it => `${intro}\nROUTE: ${JSON.stringify(ctx)}\nMATERIAL: ${JSON.stringify(Object.fromEntries(it.map(k => [k, D.material[k]])))}\nTASK: for each topic (${it.join(", ")}), write "text" (110–170 words, organised and concrete: names, dates, ages, species; "" if nothing reliable), "claus" (3–4 short key facts) and "fonts" (source names).\nJSON shape: ${JSON.stringify({temes: Object.fromEntries(it.map(k => [k, {text: "...", claus: ["..."], fonts: ["..."]}]))})}`,
+        junta: o => Object.assign(out.temes, o.temes || {})})),
+      ...grups(D.punts, 5).map(g => ({items: g, prompt: it => `${intro}\nROUTE: ${JSON.stringify(ctx)}\nSTOPS: ${JSON.stringify(it)}\nMATERIAL NEAR THESE STOPS: ${JSON.stringify(aprop(it.map(p => p.codi)))}\nTASK: one entry for EACH stop listed (use the nearby material; if none, the landscape, altitude or general topics of the area).\nJSON shape: ${JSON.stringify({punts: [{codi: it[0].codi, titol: "short title", explicar: "50–90 words spoken script", veure: "what to point at", pregunta: "question for the group", curiositat: "optional"}]})}`,
+        junta: o => out.punts.push(...(o.punts || []))}))
+    ];
+    const saltats = await perTrossos(trossos, prog);
+    const n = aplicaGuiaObj(ruta, ans, out); n.saltats = saltats; ruta.guia.ia.auto = true; return n;
+  }
+  // Fitxa (resum, zona, briefing, riscos, decisions, pla C i guió per punts) automàtica
+  async function fitxaAuto(ruta, ans, prog) {
+    const dades = JSON.parse(promptExtern(ruta, ans).split("ROUTE DATA:\n")[1].split("\n\nANSWER ONLY")[0]);
+    const intro = `${CONEIXEMENT()}\n\nTASK: help prepare the professional route sheet for this hike. ${NORMES()}\nROUTE DATA: ${JSON.stringify(dades)}`;
+    const out = {punts: []};
+    const trossos = [
+      {items: ["general", "riscos"], prompt: it => `${intro}\nWrite ${it.includes("general") ? `"resum" (3–4 sentences), "zona" {descripcio, normativa}, "briefing" (90–130 words to say at the start), "planC" {nom, descripcio}` : ""}${it.length > 1 ? " and " : ""}${it.includes("riscos") ? `"riscos" (3–5 main risks of THIS route: where, measure, threshold) and "decisions" (a criterion for each decision point that has a cut-off)` : ""}.\nJSON shape: ${JSON.stringify({...(it.includes("general") ? {resum: "...", zona: {descripcio: "...", normativa: "..."}, briefing: "...", planC: {nom: "...", descripcio: "..."}} : {}), ...(it.includes("riscos") ? {riscos: [{risc: "...", on: "...", mesura: "...", llindar: "..."}], decisions: [{codi: "P3", criteri: "..."}]} : {})})}`,
+        junta: o => ["resum", "zona", "briefing", "planC", "riscos", "decisions"].forEach(k => { if (o[k]) out[k] = o[k]; })},
+      ...grups(dades.codis, 6).map(g => ({items: g, prompt: it => `${intro}\nFor EACH of these points: ${JSON.stringify(it)}, write "explicar" (2–3 sentences to tell the group), "pregunta" (for the group) and "seguretat" ("" if none).\nJSON shape: ${JSON.stringify({punts: [{codi: it[0].split(" ")[0], explicar: "...", pregunta: "...", seguretat: ""}]})}`, junta: o => out.punts.push(...(o.punts || []))}))
+    ];
+    const saltats = await perTrossos(trossos, prog);
+    return {punts: aplicaExtern(ruta, ans, JSON.stringify(out)), saltats};
   }
   function promptExtern(ruta, ans) {
     const dades = {ruta: ruta.nom, estat: ans.map((an, d) => an ? estatText({ruta, an, d, fase: {txt: ""}, ara: 0}) : "").filter(Boolean), espais: (ruta.osm && ruta.osm.protegits || []).map(p => p.nom), senders: ruta.guia && ruta.guia.resums ? ruta.guia.resums.senders || "" : "", codis: ans.flatMap(a => a ? a.wpts.map(w => w.codi + " " + w.nom) : [])};
@@ -451,7 +521,7 @@ ${JSON.stringify(esquema)}`;
     return j2.punts.length;
   }
   return {
-    promptExtern, aplicaExtern, promptGuia, aplicaGuia,
+    promptExtern, aplicaExtern, promptGuia, aplicaGuia, guiaAuto, fitxaAuto,
     local, pregunta, generaFitxa, estatText, md, nomPla, paisDe, EMERG,
     font(fn) { fonts = fn; }, cfg: () => ({...cfg}), posaCfg(c) { cfg = {...cfg, ...c}; store.set("ia", cfg); sessioDisp = null; },
     dispDisponible, carregaLLM, llmCarregat: () => !!llm, oblida() { historial = []; },

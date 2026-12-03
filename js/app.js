@@ -290,6 +290,8 @@ function pintaGuia() {
   const GI = g && g.ia && g.ia.lang === LANG ? g.ia : null, pIA = w => GI && GI.punts[w.codi];
   if (g) h += `<div class="card" style="border-left:5px solid var(--ac)"><details ${GI ? "" : "open"}><summary class="small" style="font-weight:700;color:var(--ac)">✨ ${GI ? t("Guia redactada amb una IA de xat el {0}", new Date(GI.ts).toLocaleDateString(LOCALE[LANG])) : t("Redactar la guia amb una IA de xat gratuïta")}</summary>
     <p class="small" style="margin:6px 0">${t("La IA rep tot el material que Fita ha trobat (Viquipèdia, Wikidata, mapa geològic, espècies observades, clima…) i el redacta com un guia intèrpret: un text per tema, un guió per a cada parada (què explicar, què assenyalar, què preguntar al grup) i els fils conductors. Queda desat per fer servir sense cobertura.")}</p>
+    <button class="btn ac ple" id="gAuto">⚡ ${t("Fer-ho automàticament (IA gratuïta, sense clau)")}</button><div class="prog" style="margin-top:6px;display:none" id="gProgB"><b id="gProg"></b></div><p class="xs mut" id="gEstat" style="margin:4px 0 8px">${t("Tarda uns 3–4 minuts (el servei gratuït respon un cop cada 45 s). Envia les dades de la ruta i el material públic recollit a Pollinations.ai. Pots seguir fent servir l'app mentrestant.")}</p>
+    <p class="small" style="margin:6px 0 4px"><b>${t("O bé amb el teu xat (ChatGPT, Claude, Gemini, Grok):")}</b></p>
     <div class="fila"><button class="btn sm" id="gCopia">1 · ${t("Copiar la petició")}</button>${[["ChatGPT", "https://chatgpt.com/"], ["Claude", "https://claude.ai/new"], ["Gemini", "https://gemini.google.com/app"], ["Grok", "https://grok.com/"]].map(([n, u]) => `<a class="btn sm ghost" href="${u}" target="_blank" rel="noopener">${n} ↗</a>`).join("")}</div>
     <label class="camp" style="margin-top:8px">2 · ${t("Enganxa aquí la resposta de la IA")}<textarea id="gResp" placeholder="{ … }"></textarea></label>
     <div class="fila"><button class="btn sm ac" id="gAplica">3 · ${t("Aplicar a la guia")}</button>${GI ? `<button class="btn sm ghost" id="gTreu">${t("Tornar als resums automàtics")}</button>` : ""}</div>
@@ -330,6 +332,7 @@ function pintaGuia() {
   if (C("llegeixBrief")) C("llegeixBrief").onclick = () => parla(f.briefing || "");
   if (C("gCopia")) C("gCopia").onclick = () => { const pr = ia.promptGuia(R, ANS); (navigator.clipboard ? navigator.clipboard.writeText(pr) : Promise.reject()).then(() => avis(t("Petició copiada: enganxa-la al xat de la IA"))).catch(() => { C("gResp").value = pr; avis(t("Copia el text del quadre i enganxa'l al xat"), "warn"); }); };
   if (C("gAplica")) C("gAplica").onclick = async () => { try { const n = ia.aplicaGuia(R, ANS, C("gResp").value); await desa(); pintaGuia(); avis(t("Guia actualitzada: {0} temes, {1} punts i {2} fils conductors", n.temes, n.punts, n.fils)); } catch (e) { avis(e.message, "bad"); } };
+  if (C("gAuto")) C("gAuto").onclick = () => iaAuto("g", n => t("Guia actualitzada: {0} temes, {1} punts i {2} fils conductors", n.temes, n.punts, n.fils), p => ia.guiaAuto(R, ANS, p), pintaGuia);
   if (C("gTreu")) C("gTreu").onclick = async () => { if (!confirm(t("Treure el text de la IA i tornar als resums automàtics?"))) return; delete R.guia.ia; await desa(); pintaGuia(); };
 }
 
@@ -395,6 +398,8 @@ function pintaFitxa() {
       <label class="camp">${t("Puntualitat")}<textarea data-com="puntualitat">${esc(cm.puntualitat)}</textarea></label>
       <div class="fila"><button class="btn sm" id="comDesa">${t("Desar")}</button><button class="btn sm ghost" id="comDef">${t("Desar com a valors per defecte")}</button></div></details></div>
     <div class="card"><h2>${t("Ajuda d'una IA de xat gratuïta")}</h2><p class="small" style="margin-top:0">${t("Fes servir el ChatGPT, Claude, Gemini o Grok que ja tinguis (gratuït, sense clau): copia la petició, enganxa-la al xat i torna aquí la resposta. Fita la valida i omple la fitxa.")}</p>
+      <button class="btn ac ple" id="fAuto">⚡ ${t("Fer-ho automàticament (IA gratuïta, sense clau)")}</button><div class="prog" style="margin-top:6px;display:none" id="fProgB"><b id="fProg"></b></div><p class="xs mut" id="fEstat" style="margin:4px 0 8px">${t("Tarda uns 3–4 minuts (el servei gratuït respon un cop cada 45 s). Envia les dades de la ruta i el material públic recollit a Pollinations.ai. Pots seguir fent servir l'app mentrestant.")}</p>
+      <p class="small" style="margin:6px 0 4px"><b>${t("O bé amb el teu xat (ChatGPT, Claude, Gemini, Grok):")}</b></p>
       <div class="fila"><button class="btn sm" id="extCopia">1 · ${t("Copiar la petició")}</button>${[["ChatGPT", "https://chatgpt.com/"], ["Claude", "https://claude.ai/new"], ["Gemini", "https://gemini.google.com/app"], ["Grok", "https://grok.com/"]].map(([n, u]) => `<a class="btn sm ghost" href="${u}" target="_blank" rel="noopener">${n} ↗</a>`).join("")}</div>
       <label class="camp" style="margin-top:8px">2 · ${t("Enganxa aquí la resposta de la IA")}<textarea id="extResp" placeholder="{ … }"></textarea></label><button class="btn sm ac" id="extAplica">3 · ${t("Aplicar a la fitxa")}</button></div>`;
   h += `<div class="card"><h2>${t("Exportar")}</h2><div class="fila"><button class="btn sm" id="expGpx">${t("GPX (A + plans)")}</button><button class="btn sm" id="expJson">${t("Còpia de seguretat")}</button></div>
@@ -411,6 +416,7 @@ function pintaFitxa() {
   C("expFoto").onchange = async e => { const f = e.target.files[0]; if (!f) return; try { R.docs = {...(R.docs || {ts: Date.now(), mapes: [], perfils: []}), foto: await fitxes.fotoPropia(f, fitxes.comercial(R).empresa)}; await desa(); avis(t("Foto desada a les fitxes")); } catch (x) { avis(x.message, "bad"); } };
   C("expImg").onclick = async () => { C("expImg").disabled = true; avis(t("Preparant mapa, perfil i foto…")); try { R.docs = await fitxes.prepara(R, ANS); await desa(); avis(t("Fet")); } catch (e) { avis(e.message, "bad"); } pintaFitxa(); };
   C("extCopia").onclick = () => { const p = ia.promptExtern(R, ANS); (navigator.clipboard ? navigator.clipboard.writeText(p) : Promise.reject()).then(() => avis(t("Petició copiada: enganxa-la al xat de la IA"))).catch(() => { C("extResp").value = p; avis(t("Copia el text del quadre i enganxa'l al xat"), "warn"); }); };
+  C("fAuto").onclick = () => iaAuto("f", n => t("Fitxa actualitzada amb la IA externa ({0} punts)", n.punts), async p => { const n = await ia.fitxaAuto(R, ANS, p); await recalcula(false); return n; }, pintaFitxa);
   C("extAplica").onclick = async () => { try { const n = ia.aplicaExtern(R, ANS, C("extResp").value); await recalcula(); avis(t("Fitxa actualitzada amb la IA externa ({0} punts)", n)); } catch (e) { avis(e.message, "bad"); } }; C("expJson").onclick = () => descarrega(nomArx(R.nom) + ".fita.json", JSON.stringify(R), "application/json");
   C("afegPunt").onclick = afegeixPunt; C("fPla").onchange = importaPla;
 }
@@ -446,6 +452,14 @@ async function importaPla(e) {
     const nb = (R.plans || []).filter(p => /^B/.test(p.codi)).length; R.plans = R.plans || [];
     R.plans.push({id: uid(), codi: esC ? "C" : "B" + (nb + 1), tipus: esC ? "C" : "B", nom: x.nom || f.name, dia: D, quan: "", pts: x.pts.map(q => [q[0], q[1], q[2]])}); await recalcula(); avis(t("Pla afegit")); }
   catch (er) { avis(er.message, "bad"); }
+}
+// IA gratuïta automàtica (guia o fitxa): botó, barra de progrés i missatge final
+async function iaAuto(pf, msg, fes, repinta) {
+  const bt = C(pf + "Auto"), pb = C(pf + "ProgB"), pr = C(pf + "Prog"), es = C(pf + "Estat"); bt.disabled = true; pb.style.display = "";
+  try {
+    const n = await fes((fets, total, s) => { pr.style.width = Math.round(fets * 100 / Math.max(1, total)) + "%"; es.textContent = t("Redactant… {0} de {1} parts", fets, total) + (s ? " · " + t("torn del servei gratuït d'aquí a {0} s", s) : ""); });
+    await desa(); repinta(); avis(msg(n) + (n.saltats ? " · " + t("{0} parts no han sortit: torna-ho a provar per completar-les", n.saltats) : ""));
+  } catch (e) { bt.disabled = false; pb.style.display = "none"; es.textContent = e.message; avis(e.message, "bad"); }
 }
 // fitxa del client o del guia en PDF: el fitxer es fa dins de l'app i es comparteix (WhatsApp, correu, Fitxers…) o es descarrega
 async function fitxaPdf(qui, bt) {
