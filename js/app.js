@@ -1,7 +1,7 @@
 // Fita · aplicació: biblioteca de rutes, importació de GPX, pantalles (Ara, Mapa, Guia, Fitxa, Meteo, 112),
 // assistent IA, edició de la fitxa, impressió i mode prova. Tots els textos passen per t() (5 idiomes).
 "use strict";
-const VERSIO = "3.4.1";
+const VERSIO = "3.5.0";
 let R = null, ANS = [], D = 0, PLA = "A", VISTA = store.get("vista", "rutes"), LLISTA = [], estatOff = null, perfilAra = null, perfilFitxa = null;
 let tramDe = "pos", tramA = null, temaGuia = store.get("temaGuia", "aprop");
 const C = id => document.getElementById(id);
@@ -509,6 +509,45 @@ async function enviaRuta(id, ambComercial) {
   const ok = await comparteixFitxer(nomArx(r.nom) + ".fita.json", JSON.stringify(fitxer), "application/json");
   avis(ok ? t("Ruta enviada") : t("Ruta desada com a fitxer: envia'l per WhatsApp o correu"));
 }
+// pantalla «Enviar la ruta»: enllaç amb tota la ruta, QR (només el traçat) o fitxer
+async function obreEnviar(id) {
+  const r = await db.una(id); if (!r) return;
+  const el = C("enviaCos"), pot = enllac.pot();
+  el.innerHTML = `<button class="btn sm ghost tanca" data-tanca="fEnvia">${svgI("x")}</button><h1 class="titol" style="font-size:20px">${t("Enviar la ruta")}</h1>
+    <p class="small mut" style="margin-top:0">${esc(r.nom)}</p>
+    ${r.com ? `<label class="fila nw small" style="margin-bottom:10px"><input type="checkbox" id="envCom"> ${t("Incloure també els teus preus, empresa i telèfon")}</label>` : ""}
+    <div class="card"><h2>🔗 ${t("Enllaç amb tota la ruta")}</h2><p class="small mut">${t("Plans, guia, fitxa i horaris. Qui l'obre la té al moment a la seva Fita. Va bé per WhatsApp, correu o iMessage (no per SMS: és massa llarg).")}</p>
+      <div class="fila"><button class="btn ac" id="envLink" ${pot ? "" : "disabled"}>${t("Compartir l'enllaç")}</button><button class="btn" id="envCopia" ${pot ? "" : "disabled"}>${t("Copiar")}</button></div><p class="xs mut" id="envLinkTxt" style="margin:6px 0 0"></p></div>
+    <div class="card"><h2>▦ ${t("Codi QR (només el traçat)")}</h2><p class="small mut">${t("Perquè un altre guia l'escanegi amb la càmera del mòbil. Porta el traçat, els punts i els plans importats; la seva Fita torna a generar la resta.")}</p>
+      <button class="btn" id="envQr" ${pot ? "" : "disabled"}>${t("Fer el QR")}</button><div id="envQrCos" style="margin-top:8px"></div></div>
+    <div class="card"><h2>📄 ${t("Fitxer")}</h2><p class="small mut">${t("Tota la ruta, imatges incloses, en un fitxer .fita.json.")}</p><button class="btn" id="envFitxer">${t("Enviar el fitxer")}</button></div>
+    ${pot ? "" : `<p class="small warn">${t("Aquest navegador no pot fer enllaços comprimits: actualitza'l o envia el fitxer.")}</p>`}`;
+  C("fEnvia").classList.add("on");
+  const amb = () => !!(C("envCom") && C("envCom").checked);
+  const fes = async () => { const u = await enllac.complet(r, amb()); C("envLinkTxt").textContent = t("{0} caràcters", fmtNum(u.length, 0)) + (u.length > enllac.MAX_ENLLAC ? " · " + t("massa llarg: millor envia el fitxer") : ""); return u; };
+  C("envLink").onclick = async () => { const u = await fes(); if (u.length > enllac.MAX_ENLLAC) return avis(t("La ruta és massa gran per a un enllaç: envia el fitxer."), "warn");
+    const txt = t("Et passo la ruta «{0}» per obrir-la a Fita:", r.nom);
+    if (navigator.share) navigator.share({title: r.nom, text: txt, url: u}).catch(() => {}); else { await navigator.clipboard.writeText(u).catch(() => {}); avis(t("Enllaç copiat")); } };
+  C("envCopia").onclick = async () => { const u = await fes(); try { await navigator.clipboard.writeText(u); avis(t("Enllaç copiat")); } catch (e) { avis(t("No s'ha pogut copiar"), "bad"); } };
+  C("envQr").onclick = async () => {
+    const q = await enllac.lleuger(r), cos = C("envQrCos");
+    if (!q.cap) { cos.innerHTML = `<p class="small warn">${t("Aquesta ruta és massa gran per a un QR (té molts dies o plans). Envia l'enllaç o el fitxer.")}</p>`; return; }
+    cos.innerHTML = `<div style="background:#fff;padding:6px;border-radius:12px;max-width:380px;margin:auto">${enllac.qrSvg(q.url)}</div>
+      <p class="xs mut" style="text-align:center;margin:6px 0 0">${t("Traçat simplificat a {0} m", q.tol)} · ${t("{0} caràcters", fmtNum(q.url.length, 0))}</p>${q.senseP ? `<p class="small warn">${t("Els plans importats no hi caben: la seva Fita en calcularà de nous. Per passar-los tal qual, envia l'enllaç.")}</p>` : ""}`;
+  };
+  C("envFitxer").onclick = () => enviaRuta(id, amb());
+}
+// en obrir l'app amb un enllaç de Fita (#r=… ruta completa, #q=… traçat del QR)
+async function obreEnllac() {
+  const h = location.hash; if (!/^#[rq]=/.test(h)) return false;
+  history.replaceState(null, "", location.pathname + location.search);
+  try {
+    const x = await enllac.llegeix(h); if (!x) throw new Error(t("Enllaç no vàlid"));
+    if (x.tipus === "ruta") await rebRuta(x.text);
+    else { vesA("rutes"); await llegeixFitxers([new File([x.text], (x.nom || "ruta") + ".gpx", {type: "application/gpx+xml"})]); avis(t("Ruta rebuda amb un QR: revisa-la i prem «Crear» per generar-la")); }
+    return true;
+  } catch (e) { avis(t("No s'ha pogut obrir l'enllaç de la ruta ({0})", e.message), "bad"); return false; }
+}
 async function rebRuta(text) {
   let o; try { o = JSON.parse(text); } catch (e) { throw new Error(t("No és una còpia de Fita")); }
   const r = o && o.ruta ? o.ruta : o; if (!r || !Array.isArray(r.dies) || !r.dies.length) throw new Error(t("No és una còpia de Fita"));
@@ -767,7 +806,7 @@ function lliga() {
     else if (ds.ritmedef) { store.set("ritmeDefecte", Math.round(+ds.ritmedef * 100) / 100); avis(t("Les rutes noves faran servir el ritme ×{0}", fmtNum(+ds.ritmedef, 2))); }
     else if (ds.editatracat) { C("fPlans").classList.remove("on"); if (VISTA !== "mapa") vesA("mapa"); setTimeout(() => { mapa.encaixa(); editor.obreEdicio(); }, 300); }
     else if (ds.envia && !subs.te("enviar")) subs.bloqueja("enviar");
-    else if (ds.envia) { const r = await db.una(ds.envia); await enviaRuta(ds.envia, r && r.com && confirm(t("Incloure també els teus preus, empresa i telèfon?"))); }
+    else if (ds.envia) obreEnviar(ds.envia);
     else if (ds.copia) { const r = await db.una(ds.copia); r.id = uid(); r.nom += " (" + t("còpia") + ")"; r.creat = Date.now(); await db.desa(r); await carregaLlista(); pintaLlista(); }
     else if (ds.dia !== undefined) posaDia(+ds.dia);
     else if (ds.pla) posaPla(ds.pla);
@@ -872,7 +911,10 @@ async function inicia() {
   try { await carregaLlista(); } catch (e) { avis(e.message, "bad"); }
   const act = store.get("rutaActiva", null);
   if (act && LLISTA.some(r => r.id === act)) await obre(act); else if (LLISTA[0]) await obre(LLISTA[0].id);
+  const perEnllac = /^#[rq]=/.test(location.hash);
   vesA(R ? (VISTA === "rutes" ? "ara" : VISTA) : "rutes"); pintaCap(); pintaEstatIA();
+  if (perEnllac) await obreEnllac();
+  window.addEventListener("hashchange", () => obreEnllac());
   setInterval(() => { pintaCap(); if (VISTA === "ara" || (NAV && VISTA === "mapa")) pintaAra(); }, 15000);
   if (R) mapa.estatOffline().then(e => { estatOff = e; if (VISTA === "ara") pintaAra(); });
   if ("serviceWorker" in navigator && (location.protocol === "https:" || location.hostname === "localhost")) {
