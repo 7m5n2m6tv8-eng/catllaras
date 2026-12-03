@@ -1,7 +1,7 @@
 // Fita · aplicació: biblioteca de rutes, importació de GPX, pantalles (Ara, Mapa, Guia, Fitxa, Meteo, 112),
 // assistent IA, edició de la fitxa, impressió i mode prova. Tots els textos passen per t() (5 idiomes).
 "use strict";
-const VERSIO = "3.5.1";
+const VERSIO = "3.5.2";
 let R = null, ANS = [], D = 0, PLA = "A", VISTA = store.get("vista", "rutes"), LLISTA = [], estatOff = null, perfilAra = null, perfilFitxa = null;
 let tramDe = "pos", tramA = null, temaGuia = store.get("temaGuia", "aprop");
 const C = id => document.getElementById(id);
@@ -278,10 +278,10 @@ function preparacio(F) {
     ["app", t("App instal·lada a la pantalla d'inici"), matchMedia("(display-mode: standalone)").matches ? t("sí") : t("Compartir → Afegir a la pantalla d'inici"), matchMedia("(display-mode: standalone)").matches],
     ["m:contacte", t("Contacte extern avisat (hora d'alerta)"), "", !!ck.contacte], ["m:material", t("Material revisat"), "", !!ck.material], ["m:grup", t("Grup informat (material, horari, punt de trobada)"), "", !!ck.grup]];
   const fets = items.filter(x => x[3]).length;
-  return `<div class="card"><h2>${svgI("ok", "width:16px;height:16px")}${t("Abans de sortir")} <span class="dreta chip ${fets === items.length ? "ok" : "warn"}">${fets}/${items.length}</span></h2>
+  return `<details class="card prepDet" data-prepdet ${store.get("prepObert", false) ? "open" : ""}><summary>${svgI("ok", "width:16px;height:16px")}${t("Abans de sortir")} <span class="dreta chip ${fets === items.length ? "ok" : "warn"}">${fets}/${items.length}</span></summary>
     <p class="small" style="margin-top:0">${esc(F.txt)} · ${dataLlarga(R.dies[0].data)}. ${t("Els avisos d'hora límit s'activen el dia de la ruta (o amb el mode prova).")}</p>
     <div class="chk">${items.map(([kk, tx, s, ok]) => kk.startsWith("m:") ? `<label><input type="checkbox" data-prep="${kk.slice(2)}" ${ok ? "checked" : ""}><span>${tx}</span></label>`
-      : `<label><span style="width:22px;text-align:center">${ok ? '<b class="ok">✓</b>' : '<b class="warn">•</b>'}</span><span class="esp">${tx}<br><span class="xs mut">${esc(s)}</span></span>${kk === "mapa" && !ok ? `<button class="btn sm" data-ves="mapaoff">${t("Descarregar")}</button>` : kk === "meteo" && !ok ? `<button class="btn sm" data-ves="meteo">${t("Actualitzar")}</button>` : (kk === "fitxa" || kk === "guia") && !ok ? `<button class="btn sm" data-genera>${t("Generar")}</button>` : kk === "cob" && !ok ? `<button class="btn sm" data-ves="sos">${t("Calcular")}</button>` : ""}</label>`).join("")}</div></div>`;
+      : `<label><span style="width:22px;text-align:center">${ok ? '<b class="ok">✓</b>' : '<b class="warn">•</b>'}</span><span class="esp">${tx}<br><span class="xs mut">${esc(s)}</span></span>${kk === "mapa" && !ok ? `<button class="btn sm" data-ves="mapaoff">${t("Descarregar")}</button>` : kk === "meteo" && !ok ? `<button class="btn sm" data-ves="meteo">${t("Actualitzar")}</button>` : (kk === "fitxa" || kk === "guia") && !ok ? `<button class="btn sm" data-genera>${t("Generar")}</button>` : kk === "cob" && !ok ? `<button class="btn sm" data-ves="sos">${t("Calcular")}</button>` : ""}</label>`).join("")}</div></details>`;
 }
 // informe de la sortida: hora real de pas per cada punt (marques automàtiques o manuals) i ritme real del grup
 function factorReal(A) {
@@ -515,27 +515,38 @@ async function obreEnviar(id) {
   const el = C("enviaCos"), pot = enllac.pot();
   el.innerHTML = `<button class="btn sm ghost tanca" data-tanca="fEnvia">${svgI("x")}</button><h1 class="titol" style="font-size:20px">${t("Enviar la ruta")}</h1>
     <p class="small mut" style="margin-top:0">${esc(r.nom)}</p>
-    ${r.com ? `<label class="fila nw small" style="margin-bottom:10px"><input type="checkbox" id="envCom"> ${t("Incloure també els teus preus, empresa i telèfon")}</label>` : ""}
-    <div class="card"><h2>🔗 ${t("Enllaç amb tota la ruta")}</h2><p class="small mut">${t("Plans, guia, fitxa i horaris. Qui l'obre la té al moment a la seva Fita. Va bé per WhatsApp, correu o iMessage (no per SMS: és massa llarg).")}</p>
+    <div class="card"><h2>🔗 ${t("Enllaç curt (WhatsApp)")}</h2><p class="small mut">${t("Porta el traçat, els punts, els plans importats, la data i el ritme. La Fita de qui l'obre torna a generar la resta (horaris, plans B, guia i fitxes) en un minut.")}</p>
       <div class="fila"><button class="btn ac" id="envLink" ${pot ? "" : "disabled"}>${t("Compartir l'enllaç")}</button><button class="btn" id="envCopia" ${pot ? "" : "disabled"}>${t("Copiar")}</button></div><p class="xs mut" id="envLinkTxt" style="margin:6px 0 0"></p></div>
-    <div class="card"><h2>▦ ${t("Codi QR (només el traçat)")}</h2><p class="small mut">${t("Perquè un altre guia l'escanegi amb la càmera del mòbil. Porta el traçat, els punts i els plans importats; la seva Fita torna a generar la resta.")}</p>
+    <div class="card"><h2>🔗 ${t("Enllaç complet")}</h2><p class="small mut">${t("Tot tal com ho tens (plans retocats, guia i fitxes), sense imatges.")}</p>
+      <div class="fila"><button class="btn" id="envCopiaC" ${pot ? "" : "disabled"}>📋 ${t("Copiar l'enllaç")}</button></div><p class="xs mut" style="margin:6px 0 0">${t("Després obre el xat de WhatsApp, mantén premut i «Enganxa». (El botó de compartir del mòbil no admet un text tan llarg.)")}</p><p class="xs mut" id="envLinkCTxt" style="margin:6px 0 0"></p></div>
+    <div class="card"><h2>📄 ${t("Còpia completa (fitxer)")}</h2><p class="small mut">${t("Tot tal com ho tens: plans retocats, guia, fitxes i imatges. Envia el fitxer per WhatsApp o correu; qui el rep el desa i l'obre a Fita amb «Importar GPX».")}</p>
+      ${r.com ? `<label class="fila nw small" style="margin-bottom:8px"><input type="checkbox" id="envCom"> ${t("Incloure també els teus preus, empresa i telèfon")}</label>` : ""}
+      <button class="btn" id="envFitxer">${t("Enviar el fitxer")}</button></div>
+    <div class="card"><h2>▦ ${t("Codi QR")}</h2><p class="small mut">${t("Perquè un altre guia l'escanegi amb la càmera, al costat teu. Només hi caben rutes d'un dia.")}</p>
       <button class="btn" id="envQr" ${pot ? "" : "disabled"}>${t("Fer el QR")}</button><div id="envQrCos" style="margin-top:8px"></div></div>
-    <div class="card"><h2>📄 ${t("Fitxer")}</h2><p class="small mut">${t("Tota la ruta, imatges incloses, en un fitxer .fita.json.")}</p><button class="btn" id="envFitxer">${t("Enviar el fitxer")}</button></div>
     ${pot ? "" : `<p class="small warn">${t("Aquest navegador no pot fer enllaços comprimits: actualitza'l o envia el fitxer.")}</p>`}`;
   C("fEnvia").classList.add("on");
   const amb = () => !!(C("envCom") && C("envCom").checked);
   // l'enllaç es prepara abans de tocar el botó: el mòbil només deixa obrir el menú de compartir just després del toc
   let link = null;
-  const fes = async () => { link = null; C("envLink").disabled = C("envCopia").disabled = true; C("envLinkTxt").textContent = t("Preparant l'enllaç…");
-    const u = await enllac.complet(r, amb()); link = u; C("envLink").disabled = C("envCopia").disabled = false;
-    C("envLinkTxt").textContent = t("{0} caràcters", fmtNum(u.length, 0)) + (u.length > enllac.MAX_ENLLAC ? " · " + t("massa llarg: millor envia el fitxer") : ""); };
-  if (pot) { fes(); if (C("envCom")) C("envCom").onchange = fes; }
+  if (pot) { C("envLink").disabled = C("envCopia").disabled = true; C("envLinkTxt").textContent = t("Preparant l'enllaç…");
+    enllac.lleuger(r, enllac.MAX_CURT).then(q => { link = q; C("envLink").disabled = C("envCopia").disabled = !q.cap;
+      C("envLinkTxt").textContent = q.cap ? t("{0} caràcters", fmtNum(q.url.length, 0)) + (q.senseP ? " · " + t("sense els plans importats (no hi caben)") : "") : t("Ruta massa gran per a un enllaç: envia el fitxer."); }); }
   const copia = u => { try { const ta = document.createElement("textarea"); ta.value = u; ta.style.cssText = "position:fixed;opacity:0"; document.body.appendChild(ta); ta.select(); const ok = document.execCommand("copy"); ta.remove(); return ok; } catch (e) { return false; } };
-  C("envLink").onclick = () => { const u = link; if (!u) return; if (u.length > enllac.MAX_ENLLAC) return avis(t("La ruta és massa gran per a un enllaç: envia el fitxer."), "warn");
-    const txt = t("Et passo la ruta «{0}» per obrir-la a Fita:", r.nom);
-    if (navigator.share) navigator.share({title: r.nom, text: txt + "\n" + u}).catch(e => { if (e && e.name !== "AbortError") { (navigator.clipboard ? navigator.clipboard.writeText(u) : Promise.reject()).then(() => avis(t("Enllaç copiat: enganxa'l al WhatsApp o al correu"))).catch(() => avis(t("No s'ha pogut copiar"), "bad")); } });
+  const txt = () => t("Et passo la ruta «{0}» per obrir-la a Fita:", r.nom) + "\n" + link.url;
+  C("envLink").onclick = () => { if (!link || !link.cap) return;
+    if (navigator.share) navigator.share({title: r.nom, text: txt()}).catch(e => { if (e && e.name !== "AbortError") C("envCopia").click(); });
     else C("envCopia").click(); };
-  C("envCopia").onclick = () => { const u = link; if (!u) return; const ok = () => avis(t("Enllaç copiat: enganxa'l al WhatsApp o al correu"));
+  C("envCopia").onclick = () => { if (!link || !link.cap) return; const u = txt(), ok = () => avis(t("Enllaç copiat: enganxa'l al WhatsApp o al correu"));
+    if (navigator.clipboard) navigator.clipboard.writeText(u).then(ok).catch(() => copia(u) ? ok() : avis(t("No s'ha pogut copiar"), "bad")); else copia(u) ? ok() : avis(t("No s'ha pogut copiar"), "bad"); };
+  // enllaç complet (preparat també abans de tocar)
+  let linkC = null;
+  const fesC = () => { if (!pot) return; linkC = null; C("envCopiaC").disabled = true; C("envLinkCTxt").textContent = t("Preparant l'enllaç…");
+    enllac.complet(r, amb()).then(u => { linkC = u; const ok = u.length <= enllac.MAX_ENLLAC; C("envCopiaC").disabled = !ok;
+      C("envLinkCTxt").textContent = t("{0} caràcters", fmtNum(u.length, 0)) + (ok ? "" : " · " + t("massa llarg: millor envia el fitxer")); }); };
+  fesC(); if (C("envCom")) C("envCom").onchange = fesC;
+  const txtC = () => t("Et passo la ruta «{0}» per obrir-la a Fita:", r.nom) + "\n" + linkC;
+  C("envCopiaC").onclick = () => { if (!linkC) return; const u = txtC(), ok = () => avis(t("Enllaç copiat: enganxa'l al WhatsApp o al correu"));
     if (navigator.clipboard) navigator.clipboard.writeText(u).then(ok).catch(() => copia(u) ? ok() : avis(t("No s'ha pogut copiar"), "bad")); else copia(u) ? ok() : avis(t("No s'ha pogut copiar"), "bad"); };
   C("envQr").onclick = async () => {
     const q = await enllac.lleuger(r), cos = C("envQrCos");
@@ -552,7 +563,14 @@ async function obreEnllac() {
   try {
     const x = await enllac.llegeix(h); if (!x) throw new Error(t("Enllaç no vàlid"));
     if (x.tipus === "ruta") await rebRuta(x.text);
-    else { vesA("rutes"); await llegeixFitxers([new File([x.text], (x.nom || "ruta") + ".gpx", {type: "application/gpx+xml"})]); avis(t("Ruta rebuda amb un QR: revisa-la i prem «Crear» per generar-la")); }
+    else { vesA("rutes"); await llegeixFitxers([new File([x.text], (x.nom || "ruta") + ".gpx", {type: "application/gpx+xml"})]);
+      const o = x.dades, d0 = o.d && o.d[0];
+      if (C("imNom")) C("imNom").value = o.n || C("imNom").value;
+      if (d0 && d0.f && C("imData") && d0.f >= new Date().toISOString().slice(0, 10)) C("imData").value = d0.f;
+      if (d0 && d0.s && C("imHora")) C("imHora").value = d0.s;
+      if (o.r && C("imRitme")) { const sel = C("imRitme"); if (![...sel.options].some(op => +op.value === +o.r)) sel.add(new Option("×" + fmtNum(o.r, 2) + " · " + t("El teu grup"), o.r)); sel.value = [...sel.options].find(op => +op.value === +o.r).value; }
+      if (o.g && C("imN")) C("imN").value = o.g;
+      avis(t("Ruta rebuda: revisa-la i prem «Crear la ruta» perquè Fita la generi")); }
     return true;
   } catch (e) { avis(t("No s'ha pogut obrir l'enllaç de la ruta ({0})", e.message), "bad"); return false; }
 }
@@ -836,6 +854,7 @@ function lliga() {
     else if (ds.llegeixtext) { const fm = ds.llegeixtext.match(/^fil(\d)$/); if (fm) { const f = guia.fils(R.guia, an())[+fm[1]]; if (f) parla([f.intro, ...f.parades.map(p => `${p.codi}. ${p.titol}: ${p.text}`), f.tancament].join(" ")); return; } const ti = R.guia && R.guia.ia && R.guia.ia.temes[ds.llegeixtext], rs = ti ? ti.text : R.guia && R.guia.resums && R.guia.resums[ds.llegeixtext]; if (rs) parla(rs.replace(/•/g, "")); }
     else if (ds.llegeix) { const w = an().wpts.find(y => y.id === ds.llegeix); if (w) { const x = R.guia && R.guia.ia && R.guia.ia.lang === LANG && R.guia.ia.punts[w.codi]; parla((x ? [w.nom, x.explicar, x.veure, x.curiositat, x.pregunta] : [w.nom, w.explicar, w.pregunta]).filter(Boolean).join(". ")); } }
   });
+  document.addEventListener("toggle", e => { if (e.target.matches && e.target.matches("[data-prepdet]")) store.set("prepObert", e.target.open); }, true);
   document.addEventListener("change", async e => {
     const x = e.target, ds = x.dataset;
     if (ds.prep) { const ck = store.get("prep_" + R.id, {}); ck[ds.prep] = x.checked; store.set("prep_" + R.id, ck); pintaAra(); }

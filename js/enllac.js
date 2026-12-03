@@ -4,7 +4,7 @@
 // · Enllaç lleuger (QR): només el traçat de cada dia, els punts i els plans importats; qui el rep el genera de nou.
 "use strict";
 const enllac = (() => {
-  const MAX_QR = 1500, MAX_ENLLAC = 60000;
+  const MAX_QR = 1500, MAX_CURT = 6000, MAX_ENLLAC = 60000;
   const F = [1e5, 1e5, 1];
   // polilínia (algorisme de Google) amb 3 dimensions: lat, lon i cota
   function codifica(pts, n = 3) {
@@ -52,14 +52,15 @@ const enllac = (() => {
     return base() + "#r=" + await comprimeix(JSON.stringify({fita: 1, k: "c", r: empaqueta(o)}));
   }
   // només traçat, punts del GPX i plans importats; prova toleràncies fins que càpiga en un QR
-  async function lleuger(r) {
+  // max: MAX_QR per al codi QR o MAX_CURT per a l'enllaç de WhatsApp (que no accepta missatges gaire llargs)
+  async function lleuger(r, max = MAX_QR) {
     let url = null;
-    for (const [tol, ambPlans] of [[3, 1], [6, 1], [10, 1], [15, 1], [6, 0], [10, 0], [15, 0]]) {
-      const o = {fita: 1, k: "l", v2: 1, n: r.nom, d: r.dies.map(d => ({n: d.nom, f: d.data, s: d.sortida, o: d.objectiu || "", p: codifica(simplifica(d.pts, tol), 2),
+    for (const [tol, ambPlans] of [[2, 1], [3, 1], [6, 1], [10, 1], [15, 1], [6, 0], [10, 0], [15, 0]]) {
+      const o = {fita: 1, k: "l", v2: 1, n: r.nom, r: r.ritme && r.ritme.factor, g: r.grup && r.grup.persones, d: r.dies.map(d => ({n: d.nom, f: d.data, s: d.sortida, o: d.objectiu || "", p: codifica(simplifica(d.pts, tol), 2),
           w: (d.wpts || []).filter(w => w.tipus === "gpx" || w.tipus === "user").map(w => [w.nom, +(+w.lat).toFixed(5), +(+w.lon).toFixed(5), Math.round(w.ele || 0)])})),
         p: ambPlans ? (r.plans || []).filter(p => p.pts && p.pts.length > 1).map(p => [(p.codi ? p.codi + " · " : "") + (p.nom || ""), p.dia || 0, codifica(simplifica(p.pts, tol), 2)]) : []};
       url = base() + "#q=" + await comprimeix(JSON.stringify(o));
-      if (url.length <= MAX_QR) return {url, tol, cap: true, senseP: !ambPlans && (r.plans || []).length > 0};
+      if (url.length <= max) return {url, tol, cap: true, senseP: !ambPlans && (r.plans || []).length > 0};
     }
     return {url, cap: false};
   }
@@ -81,5 +82,5 @@ const enllac = (() => {
   // codi QR en SVG (biblioteca qrcode-generator, MIT)
   function qrSvg(text) { const q = qrcode(0, "L"); q.addData(text); q.make(); return q.createSvgTag({cellSize: 3, margin: 4, scalable: true}).replace("<svg ", '<svg shape-rendering="crispEdges" '); }
   const pot = () => "CompressionStream" in window;
-  return {complet, lleuger, llegeix, qrSvg, pot, MAX_QR, MAX_ENLLAC, codifica, descodifica, simplifica};
+  return {complet, lleuger, llegeix, qrSvg, pot, MAX_QR, MAX_CURT, MAX_ENLLAC, codifica, descodifica, simplifica};
 })();
