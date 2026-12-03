@@ -1,7 +1,7 @@
 // Fita · aplicació: biblioteca de rutes, importació de GPX, pantalles (Ara, Mapa, Guia, Fitxa, Meteo, 112),
 // assistent IA, edició de la fitxa, impressió i mode prova. Tots els textos passen per t() (5 idiomes).
 "use strict";
-const VERSIO = "3.5.0";
+const VERSIO = "3.5.1";
 let R = null, ANS = [], D = 0, PLA = "A", VISTA = store.get("vista", "rutes"), LLISTA = [], estatOff = null, perfilAra = null, perfilFitxa = null;
 let tramDe = "pos", tramA = null, temaGuia = store.get("temaGuia", "aprop");
 const C = id => document.getElementById(id);
@@ -524,11 +524,19 @@ async function obreEnviar(id) {
     ${pot ? "" : `<p class="small warn">${t("Aquest navegador no pot fer enllaços comprimits: actualitza'l o envia el fitxer.")}</p>`}`;
   C("fEnvia").classList.add("on");
   const amb = () => !!(C("envCom") && C("envCom").checked);
-  const fes = async () => { const u = await enllac.complet(r, amb()); C("envLinkTxt").textContent = t("{0} caràcters", fmtNum(u.length, 0)) + (u.length > enllac.MAX_ENLLAC ? " · " + t("massa llarg: millor envia el fitxer") : ""); return u; };
-  C("envLink").onclick = async () => { const u = await fes(); if (u.length > enllac.MAX_ENLLAC) return avis(t("La ruta és massa gran per a un enllaç: envia el fitxer."), "warn");
+  // l'enllaç es prepara abans de tocar el botó: el mòbil només deixa obrir el menú de compartir just després del toc
+  let link = null;
+  const fes = async () => { link = null; C("envLink").disabled = C("envCopia").disabled = true; C("envLinkTxt").textContent = t("Preparant l'enllaç…");
+    const u = await enllac.complet(r, amb()); link = u; C("envLink").disabled = C("envCopia").disabled = false;
+    C("envLinkTxt").textContent = t("{0} caràcters", fmtNum(u.length, 0)) + (u.length > enllac.MAX_ENLLAC ? " · " + t("massa llarg: millor envia el fitxer") : ""); };
+  if (pot) { fes(); if (C("envCom")) C("envCom").onchange = fes; }
+  const copia = u => { try { const ta = document.createElement("textarea"); ta.value = u; ta.style.cssText = "position:fixed;opacity:0"; document.body.appendChild(ta); ta.select(); const ok = document.execCommand("copy"); ta.remove(); return ok; } catch (e) { return false; } };
+  C("envLink").onclick = () => { const u = link; if (!u) return; if (u.length > enllac.MAX_ENLLAC) return avis(t("La ruta és massa gran per a un enllaç: envia el fitxer."), "warn");
     const txt = t("Et passo la ruta «{0}» per obrir-la a Fita:", r.nom);
-    if (navigator.share) navigator.share({title: r.nom, text: txt, url: u}).catch(() => {}); else { await navigator.clipboard.writeText(u).catch(() => {}); avis(t("Enllaç copiat")); } };
-  C("envCopia").onclick = async () => { const u = await fes(); try { await navigator.clipboard.writeText(u); avis(t("Enllaç copiat")); } catch (e) { avis(t("No s'ha pogut copiar"), "bad"); } };
+    if (navigator.share) navigator.share({title: r.nom, text: txt + "\n" + u}).catch(e => { if (e && e.name !== "AbortError") { (navigator.clipboard ? navigator.clipboard.writeText(u) : Promise.reject()).then(() => avis(t("Enllaç copiat: enganxa'l al WhatsApp o al correu"))).catch(() => avis(t("No s'ha pogut copiar"), "bad")); } });
+    else C("envCopia").click(); };
+  C("envCopia").onclick = () => { const u = link; if (!u) return; const ok = () => avis(t("Enllaç copiat: enganxa'l al WhatsApp o al correu"));
+    if (navigator.clipboard) navigator.clipboard.writeText(u).then(ok).catch(() => copia(u) ? ok() : avis(t("No s'ha pogut copiar"), "bad")); else copia(u) ? ok() : avis(t("No s'ha pogut copiar"), "bad"); };
   C("envQr").onclick = async () => {
     const q = await enllac.lleuger(r), cos = C("envQrCos");
     if (!q.cap) { cos.innerHTML = `<p class="small warn">${t("Aquesta ruta és massa gran per a un QR (té molts dies o plans). Envia l'enllaç o el fitxer.")}</p>`; return; }

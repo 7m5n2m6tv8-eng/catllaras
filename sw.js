@@ -1,6 +1,6 @@
 // Fita · funcionament sense cobertura.
 // APP: fitxers de l'app (canvieu VERSIO en publicar canvis). TESELLES: mapes desats; no s'esborren en actualitzar.
-const VERSIO = "fita-3.5.0";
+const VERSIO = "fita-3.5.1";
 const TESELLES = "fita-teselles-v1";
 const FITXERS = ["./", "./index.html", "./manifest.webmanifest", "./fita-180.png", "./fita-192.png", "./fita-512.png",
   "./js/i18n.js", "./js/i18n-dict.js", "./js/util.js", "./js/dem.js", "./js/expert.js", "./js/guia.js", "./js/cobertura.js", "./js/costa.js", "./js/temps.js", "./js/fronts.js", "./js/editor.js", "./js/ofm.js", "./js/metno.js", "./js/config.js", "./js/llicencia.js", "./js/legal.js", "./js/plans.js", "./js/basica.js", "./js/sol.js", "./js/trobada.js", "./js/vistes.js", "./js/pdfclient.js", "./js/enllac.js", "./js/vendor/qrcode.js", "./js/vendor/html2pdf.bundle.min.js", "./js/db.js", "./js/gpx.js", "./js/motor.js", "./js/osm.js", "./js/meteo.js", "./js/mapa.js", "./js/perfil.js", "./js/seguiment.js", "./js/ia.js", "./js/fitxes.js", "./js/app.js",
