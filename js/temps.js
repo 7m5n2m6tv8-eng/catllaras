@@ -178,7 +178,7 @@ const temps = (() => {
     const gx = x => X(gx2lon(x), P), gy = y => Y(gy2lat(y), P);
     if (ops.iso) { const Fp = blur(camp("p", step), 2); ctx.strokeStyle = "rgba(255,255,255,.85)"; ctx.lineWidth = 1.1; ctx.font = "700 10px system-ui"; ctx.fillStyle = "#fff";
       for (let lv = 960; lv <= 1048; lv += 4) for (const pts of chain(contour(Fp, lv))) { if (pts.length < 6) continue; ctx.beginPath(); pts.forEach(([x, y], i) => i ? ctx.lineTo(gx(x), gy(y)) : ctx.moveTo(gx(x), gy(y))); ctx.stroke(); const m = pts[Math.floor(pts.length / 2)]; if (pts.length > 25) { ctx.fillStyle = "rgba(27,36,51,.75)"; ctx.fillRect(gx(m[0]) - 13, gy(m[1]) - 7, 26, 13); ctx.fillStyle = "#fff"; ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.fillText(lv, gx(m[0]), gy(m[1])); } } }
-    if (ops.fro) for (const f of fronts(step)) {
+    if (ops.fro && D.font !== "MET Norway") for (const f of fronts(step)) { // amb la graella gruixuda de MET Norway els fronts estimats no són fiables
       const col = f.tipus === "fred" ? "#3b82f6" : f.tipus === "calid" ? "#ef4444" : "#a855f7"; ctx.strokeStyle = col; ctx.lineWidth = 2.6; ctx.beginPath(); f.pts.forEach(([x, y], i) => i ? ctx.lineTo(gx(x), gy(y)) : ctx.moveTo(gx(x), gy(y))); ctx.stroke();
       ctx.fillStyle = col; for (let i = 3; i < f.pts.length - 2; i += 6) { const [x, y] = f.pts[i], px = gx(x), py = gy(y), a = Math.atan2(-f.my, f.mx); ctx.save(); ctx.translate(px, py); ctx.rotate(a); ctx.beginPath(); if (f.tipus === "fred") { ctx.moveTo(0, -5); ctx.lineTo(8, 0); ctx.lineTo(0, 5); } else ctx.arc(0, 0, 5, -Math.PI / 2, Math.PI / 2); ctx.closePath(); ctx.fill(); ctx.restore(); }
     }

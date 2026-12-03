@@ -26,7 +26,7 @@ const store = {
 const RAD = Math.PI / 180;
 function hav(a, b, c, d) { const x = Math.sin((c - a) * RAD / 2) ** 2 + Math.cos(a * RAD) * Math.cos(c * RAD) * Math.sin((d - b) * RAD / 2) ** 2; return 2 * 6371000 * Math.asin(Math.sqrt(x)); }
 function rumb(a, b, c, d) { const y = Math.sin((d - b) * RAD) * Math.cos(c * RAD), x = Math.cos(a * RAD) * Math.sin(c * RAD) - Math.sin(a * RAD) * Math.cos(c * RAD) * Math.cos((d - b) * RAD); return (Math.atan2(y, x) / RAD + 360) % 360; }
-const CARDS = {ca: ["N", "NE", "E", "SE", "S", "SO", "O", "NO"], es: ["N", "NE", "E", "SE", "S", "SO", "O", "NO"], fr: ["N", "NE", "E", "SE", "S", "SO", "O", "NO"], de: ["N", "NO", "O", "SO", "S", "SW", "W", "NW"], en: ["N", "NE", "E", "SE", "S", "SW", "W", "NW"]};
+const CARDS = {ca: ["N", "NE", "E", "SE", "S", "SO", "O", "NO"], es: ["N", "NE", "E", "SE", "S", "SO", "O", "NO"], fr: ["N", "NE", "E", "SE", "S", "SO", "O", "NO"], it: ["N", "NE", "E", "SE", "S", "SO", "O", "NO"], de: ["N", "NO", "O", "SO", "S", "SW", "W", "NW"], en: ["N", "NE", "E", "SE", "S", "SW", "W", "NW"]};
 const cardinal = g => (CARDS[typeof LANG !== "undefined" ? LANG : "es"] || CARDS.es)[Math.round(((g % 360) + 360) % 360 / 45) % 8];
 // UTM (ETRS89/WGS84) amb fus calculat
 function utm(lat, lon) {

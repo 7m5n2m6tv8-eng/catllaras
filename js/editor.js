@@ -44,6 +44,13 @@ const editor = (() => {
     if (!E) return; if (E.carregant) return avis(t("Un moment: s'estan baixant els camins…"));
     await zona(lat, lon); if (!E) return;
     const n = node(lat, lon), q = n >= 0 ? E.G.N[n] : [lat, lon], [a, b] = extrems();
+    if (E.eina === "tall") {
+      const P = punts(); if (P.length < 2) return;
+      if (!E.tall) E.tall = {a: mesProper(P, lat, lon), b: null, taps: []};
+      else if (E.tall.b == null) { let x = mesProper(P, lat, lon), y = E.tall.a; if (x < y) [x, y] = [y, x]; if (x - y < 2) return avis(t("Toca un altre punt del traçat per marcar el final del tram.")); E.tall.a = y; E.tall.b = x; }
+      else E.tall.taps.push(q);
+      return pinta();
+    }
     if (E.eina === "ini" && a) { E.ini.push(cami(q, a) || [q, a]); E.accions.push("ini"); }
     else if (!b) { E.fi.push([q]); E.accions.push("fi"); }
     else { E.fi.push(cami(b, q) || [b, q]); E.accions.push("fi"); }
@@ -51,18 +58,30 @@ const editor = (() => {
   }
   function pinta() {
     const pts = punts(), tocs = [...E.ini.map(s => s[0]), ...E.fi.map(s => s[s.length - 1])], senseCamins = E.mode === "pla" ? !(R && R.osm && R.osm.xarxa && R.osm.xarxa.length) : !E.xarxa.length && E.zones.length;
-    mapa.setEdicio({pts: [...(E.dies || []).flat(), ...pts], tocs: pts.length ? [pts[0], ...tocs] : [], col: COL[E.tipus]});
+    const T = E.tall, marc = T && T.b != null ? pts.slice(T.a, T.b + 1) : null, tocsT = T ? [pts[T.a], ...(T.b != null ? [pts[T.b]] : []), ...T.taps] : [];
+    mapa.setEdicio({pts: [...(E.dies || []).flat(), ...pts], tocs: pts.length ? [pts[0], ...tocs, ...tocsT] : [], col: COL[E.tipus], marc, extra: T && T.taps.length ? [pts[T.a], ...T.taps] : null});
     const n = pts.length >= 2;
     C("edInfo").innerHTML = !n ? (E.mode === "pla" ? t("Toca el mapa on comença el pla (millor sobre el pla A) i després els punts per on ha de passar.") : t("Toca el mapa on comença la ruta i després els punts per on ha de passar. El traçat segueix els senders."))
       : `<b>${fmtKm(km(pts))}</b>${E.dies && E.dies.length ? " · " + t("dia {0}", E.dies.length + 1) : ""}${senseCamins ? " · " + t("sense camins d'OSM: línies rectes") : ""}`;
-    C("edCami").classList.toggle("on", E.cami); C("edDesfer").disabled = !E.accions.length; C("edDesa").disabled = !n;
+    C("edCami").classList.toggle("on", E.cami); C("edDesfer").disabled = !E.accions.length && !E.tall; C("edDesa").disabled = !n;
     C("edTorna").style.display = E.mode !== "pla" && n ? "" : "none";
     C("edDesa").textContent = E.mode === "nova" ? t("Desar la ruta") : E.mode === "edita" ? t("Desar els canvis") : t("Desar el pla");
+    if (E.eina === "tall") C("edInfo").innerHTML = !T ? t("Toca el punt on comença el tram que vols canviar.") : T.b == null ? t("Ara toca on acaba el tram.") : t("Toca per on ha de passar el traçat nou i prem «Aplicar el canvi».");
+    C("edAplica").style.display = T && T.b != null ? "" : "none";
     C("edEines").style.display = E.mode === "edita" ? "" : "none"; $$("#edEines [data-eina]").forEach(b => b.classList.toggle("on", b.dataset.eina === E.eina));
     C("edCerca").style.display = E.mode === "pla" ? "none" : "";
     C("edDia").style.display = E.mode === "nova" && n ? "" : "none";
   }
-  const nou = (mode, extra) => ({mode, tipus: "A", base: [], ini: [], fi: [], accions: [], eina: "fi", cami: true, G: null, nA: [], osm: 0, xarxa: [], zones: [], dies: [], ...extra});
+  const nou = (mode, extra) => ({mode, tipus: "A", base: [], ini: [], fi: [], accions: [], eina: "fi", cami: true, G: null, nA: [], osm: 0, xarxa: [], zones: [], dies: [], tall: null, hist: [], ...extra});
+  // índex del punt del traçat més proper a un toc
+  const mesProper = (P, lat, lon) => { let b = 0, bd = Infinity; P.forEach((p, i) => { const d = hav(lat, lon, p[0], p[1]); if (d < bd) { bd = d; b = i; } }); return b; };
+  // substituir un tram: [inici del tram] → punts tocats → [final del tram] pels camins
+  function aplicaTall() {
+    const P = punts(), T = E.tall; if (!T || T.b == null) return;
+    const seq = [P[T.a], ...T.taps, P[T.b]], nou = [];
+    for (let k = 1; k < seq.length; k++) { const c = cami(seq[k - 1], seq[k]) || [seq[k - 1], seq[k]]; nou.push(...(k > 1 ? c.slice(1) : c)); }
+    E.hist.push(P); E.base = unic([...P.slice(0, T.a), ...nou, ...P.slice(T.b + 1)]); E.ini = []; E.fi = []; E.accions.push("tall"); E.tall = null; E.eina = "fi"; pinta();
+  }
   function mostra(titol) { C("mEdit").style.display = "block"; C("edForm").innerHTML = ""; C("edCercaR").innerHTML = ""; C("edTitol").textContent = titol; mapa.posaToc(toc); pinta(); }
   // (3) plans B, A+ i C
   function obre(tipus) {
@@ -131,12 +150,13 @@ const editor = (() => {
   function init() {
     window.triaDibuix = () => { if (E) return tanca(); const el = C("edTria"); el.style.display = el.style.display === "flex" ? "none" : "flex"; };
     C("edTria").onclick = e => { const b = e.target.closest("[data-edtipus]"); if (!b) return; C("edTria").style.display = "none"; obre(b.dataset.edtipus); };
-    C("edDesfer").onclick = () => { if (!E || !E.accions.length) return; const a = E.accions.pop(); (a === "ini" ? E.ini : E.fi).pop(); pinta(); };
+    C("edDesfer").onclick = () => { if (!E) return; if (E.tall) { if (E.tall.taps.length) E.tall.taps.pop(); else E.tall = null; return pinta(); } if (!E.accions.length) return; const a = E.accions.pop(); if (a === "tall") { E.base = E.hist.pop(); E.ini = []; E.fi = []; } else (a === "ini" ? E.ini : E.fi).pop(); pinta(); };
+    C("edAplica").onclick = () => { if (E) aplicaTall(); };
     C("edCami").onclick = () => { if (E) { E.cami = !E.cami; pinta(); } };
     C("edTorna").onclick = () => { if (!E) return; const [a] = extrems(); if (a) { E.eina = "fi"; toc(a[0], a[1]); } };
     C("edEines").onclick = e => { const b = e.target.closest("[data-eina]"); if (!b || !E) return;
       if (b.dataset.eina === "nou") { if (!confirm(t("Esborrar el traçat d'aquest dia i dibuixar-lo de nou?"))) return; E.base = []; E.ini = []; E.fi = []; E.accions = []; E.eina = "fi"; }
-      else E.eina = b.dataset.eina; pinta(); };
+      else { E.eina = b.dataset.eina; E.tall = null; } pinta(); };
     C("edDia").onclick = diaSeguent;
     C("edCercaB").onclick = cerca; C("edCercaQ").onkeydown = e => { if (e.key === "Enter") cerca(); };
     C("edGps").onclick = () => { if (!navigator.geolocation) return; navigator.geolocation.getCurrentPosition(p => mapa.centra(p.coords.latitude, p.coords.longitude, 15), () => avis(t("No s'ha pogut obtenir la posició"), "warn"), {enableHighAccuracy: true, timeout: 15000}); };

@@ -25,6 +25,15 @@ const mapa = (() => {
   const lonOf = (x, z) => x / (256 * 2 ** z) * 360 - 180;
   const latOf = (y, z) => { const n = Math.PI - 2 * Math.PI * y / (256 * 2 ** z); return 180 / Math.PI * Math.atan(Math.sinh(n)); };
   // rotació: rot = graus que gira el mapa en sentit horari (0 = nord amunt). mode: nord | rumb (el rumb amunt) | lliure (girat a mà)
+  let radarRefresc = null, radarPlay = null;
+  // desa a la memòria cau els fotogrames de radar de la zona visible (fins al zoom 7) per veure'ls sense cobertura
+  async function radarDesa() {
+    if (!radar || !navigator.onLine || !("caches" in window)) return;
+    try { const c = await caches.open("fita-radar"), zt = Math.max(3, Math.min(7, Math.round(Z))), n = 2 ** zt, cx = Math.floor((cLon + 180) / 360 * n), sn = Math.sin(cLat * RAD), cy = Math.floor((.5 - Math.log((1 + sn) / (1 - sn)) / (4 * Math.PI)) * n), urls = [];
+      for (const f of radar.frames) for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) urls.push(f.url.replace("{z}", zt).replace("{x}", (cx + dx + n) % n).replace("{y}", cy + dy));
+      const vigents = new Set(urls); for (const r of await c.keys()) if (!radar.frames.some(f => r.url.startsWith(f.url.split("/256/")[0]))) await c.delete(r);
+      for (const u of urls) { if (await c.match(u)) continue; try { const r = await fetch(u); if (r.ok) await c.put(u, r); } catch (e) {} } } catch (e) {}
+  }
   let radar = null, opac = store.get("opacMapa", 1), toc = null, edicio = null, amagats = new Set(store.get("plansAmagats", [])), destacat = null;
   const colPla = p => p.tipus === "C" ? "#1f6fd1" : p.tipus === "A+" ? "#2e7d32" : "#e67e22";
   let rot = 0, cr = 1, sr = 0, mode = store.get("mapMode", "nord"), hdg = null, cob = null, cobCat = store.get("cobCat", false), llocs = null;
@@ -53,8 +62,8 @@ const mapa = (() => {
     pintaCob(); pintaRuta(); etiquetes.forEach(f => f()); pintaEdicio(); pintaRastre(); pintaGps(); pintaMarca(); pintaEscala();
   }
   function tile(c, z, x, y) {
-    const k = c + "/" + z + "/" + x + "/" + y; let t = tiles.get(k);
-    if (!t) { t = {img: new Image(), ok: false}; t.img.onload = () => { t.ok = true; dibuixa(); }; t.img.onerror = () => { t.err = true; }; t.img.src = c === "cat112" ? cobertura.wmsCat(z, x, y) : c === "radar" ? radar.url.replace("{z}", z).replace("{x}", x).replace("{y}", y) : urlTesela(c, z, x, y); tiles.set(k, t); if (tiles.size > 600) tiles.delete(tiles.keys().next().value); }
+    const k = (c === "radar" ? "radar" + radar.i : c) + "/" + z + "/" + x + "/" + y; let t = tiles.get(k);
+    if (!t) { t = {img: new Image(), ok: false}; t.img.onload = () => { t.ok = true; dibuixa(); }; t.img.onerror = () => { t.err = true; }; t.img.src = c === "cat112" ? cobertura.wmsCat(z, x, y) : c === "radar" ? radar.frames[radar.i].url.replace("{z}", z).replace("{x}", x).replace("{y}", y) : urlTesela(c, z, x, y); tiles.set(k, t); if (tiles.size > 600) tiles.delete(tiles.keys().next().value); }
     return t;
   }
   function pintaTeselles(sobre) {
@@ -133,6 +142,8 @@ const mapa = (() => {
     if (!edicio) return;
     const col = edicio.col || "#e67e22";
     linia(edicio.pts, col, 5, [], true);
+    if (edicio.marc) linia(edicio.marc, "#d63a2a", 8, [8, 6], false);
+    if (edicio.extra) linia(edicio.extra, "#1f6fd1", 3, [4, 5], true);
     (edicio.tocs || []).forEach((q, i) => { const [x, y] = scr(q[0], q[1]); ctx.beginPath(); ctx.arc(x, y, i ? 6 : 8, 0, 7); ctx.fillStyle = i ? "#fff" : col; ctx.fill(); ctx.lineWidth = 3; ctx.strokeStyle = col; ctx.stroke(); });
   }
   const llocDe = (px, py) => { const [ux, uy] = unrot(px - W / 2, py - H / 2); return [latOf(wy(cLat, Z) + uy, Z), lonOf(wx(cLon, Z) + ux, Z)]; };
@@ -226,13 +237,24 @@ const mapa = (() => {
     destaca(c) { destacat = c; dibuixa(); },
     encaixaPts(pts) { if (!pts || !pts.length) return; let s = 90, n = -90, w = 180, e = -180; for (const p of pts) { s = Math.min(s, p[0]); n = Math.max(n, p[0]); w = Math.min(w, p[1]); e = Math.max(e, p[1]); } encaixa({s, n, w, e}); },
     radar: () => radar, opac: () => opac, posaOpac(v) { opac = v; store.set("opacMapa", v); dibuixa(); },
+    // radar de pluja (RainViewer, només en ús personal): últims 6 fotogrames + previsió immediata; es desen per veure'ls sense cobertura
     async posaRadar(on) {
+      clearInterval(radarRefresc); clearInterval(radarPlay); radarPlay = null;
       if (!on || !metno.personal()) { radar = null; dibuixa(); return null; }
-      const j = await fetch("https://api.rainviewer.com/public/weather-maps.json").then(r => r.json());
-      const f = (j.radar && j.radar.past || []).slice(-1)[0]; if (!f) throw new Error(t("Radar no disponible ara mateix"));
-      for (const k of [...tiles.keys()]) if (k.startsWith("radar/")) tiles.delete(k);
-      radar = {url: j.host + f.path + "/256/{z}/{x}/{y}/2/1_1.png", ts: f.time * 1000}; dibuixa(); return radar;
-    }, cobCat: () => cobCat, posaCobCat(v) { cobCat = v; store.set("cobCat", v); dibuixa(); },
+      let fr = null;
+      try { const j = await (await fetchT("https://api.rainviewer.com/public/weather-maps.json", 12000)).json();
+        fr = [...(j.radar && j.radar.past || []).slice(-6), ...(j.radar && j.radar.nowcast || []).slice(0, 2)].map(f => ({url: j.host + f.path + "/256/{z}/{x}/{y}/2/1_1.png", ts: f.time * 1000, prev: f.time * 1000 > Date.now()}));
+        store.set("radarMeta", fr); }
+      catch (e) { fr = store.get("radarMeta", null); if (!fr) throw new Error(t("Radar no disponible ara mateix")); }
+      if (!fr.length) throw new Error(t("Radar no disponible ara mateix"));
+      for (const k of [...tiles.keys()]) if (k.startsWith("radar")) tiles.delete(k);
+      radar = {frames: fr, i: fr.filter(f => !f.prev).length - 1, ts: fr[fr.filter(f => !f.prev).length - 1].ts, offline: !navigator.onLine};
+      dibuixa(); radarDesa();
+      radarRefresc = setInterval(() => { if (radar && navigator.onLine) this.posaRadar(true).catch(() => {}); }, 6 * 60e3);
+      return radar;
+    },
+    radarPas(i) { if (!radar) return; radar.i = Math.max(0, Math.min(radar.frames.length - 1, i)); radar.ts = radar.frames[radar.i].ts; dibuixa(); return radar; },
+    radarAnima(cb) { if (!radar) return; if (radarPlay) { clearInterval(radarPlay); radarPlay = null; return false; } radarPlay = setInterval(() => { radar.i = (radar.i + 1) % radar.frames.length; radar.ts = radar.frames[radar.i].ts; dibuixa(); cb && cb(radar); }, 700); return true; }, cobCat: () => cobCat, posaCobCat(v) { cobCat = v; store.set("cobCat", v); dibuixa(); },
     setRastre(r) { rastre = r; dibuixa(); },
     marca(m) { marcaM = m; dibuixa(); },
     encaixa() { if (ANS[diaAct]) encaixa(ANS[diaAct].bbox); },

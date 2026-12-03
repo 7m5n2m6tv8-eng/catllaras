@@ -139,7 +139,7 @@ const fitxes = (() => {
       ${fo ? `<div class="credit">${esc(fo.credit)}</div>` : ""}
       <div class="kpis"><div class="kpi"><span>${t("Trobada")}</span><b>${esc(c.horaTrobada || "—")}</b></div><div class="kpi"><span>${t("Sortida a peu")}</span><b>${fmtHora(a0.sortida)}</b></div><div class="kpi"><span>${t("Durada aprox.")}</span><b>${fmtDur(dur)}</b></div><div class="kpi"><span>${t("Grup")}</span><b>${t("fins a {0} pers.", c.max)}</b></div>
         <div class="kpi"><span>${t("Distància")}</span><b>${fmtKm(s.dist)}</b></div><div class="kpi"><span>${t("Desnivell")}</span><b>+${Math.round(s.up)} / −${Math.round(s.dn)} m</b></div><div class="kpi"><span>${t("Temps de marxa")}</span><b>${fmtDur(s.marxa)}</b></div><div class="kpi"><span>${t("Nivell")}</span><b>${nivell({...s, dies: ruta.dies.length})}</b></div></div>
-      <div class="g2"><div class="caixa"><b>${t("Punt de trobada")}:</b> ${esc(c.trobada || t("per confirmar"))}<br><a href="${gmaps(trob.lat, trob.lon)}">&gt; ${t("Inici de la ruta al mapa (Google Maps)")}</a></div><div class="caixa av"><b style="color:#dc2626">${t("Puntualitat")}:</b> ${esc(c.puntualitat)}</div></div>
+      <div class="g2"><div class="caixa"><b>${t("Punt de trobada")}:</b> ${esc(c.trobada || t("per confirmar"))}<br><a href="${gmaps(trob.lat, trob.lon)}">&gt; ${c.puntTrobada ? t("Punt de trobada al mapa (Google Maps)") : t("Inici de la ruta al mapa (Google Maps)")}</a></div><div class="caixa av"><b style="color:#dc2626">${t("Puntualitat")}:</b> ${esc(c.puntualitat)}</div></div>
       <h2 style="border:0;margin-bottom:0;color:#7f1d1d">${esc(ruta.nom)}</h2><div class="xs mut">${dataLlarga(ruta.dies[0].data)} · ${fmtKm(s.dist)} · +${Math.round(s.up)} / −${Math.round(s.dn)} m · ${t("{0} de marxa + {1} de parades", fmtDur(s.marxa), fmtDur(parades))} · ${t("punt més alt {0} m", Math.round(s.max))} · ${t("posta de sol {0}", fmtHora(a0.posta))}</div>
       ${docs.mapes && docs.mapes[0] ? `<img class="mapa" src="${docs.mapes[0].img}" style="margin-top:6px">` : ""}${docs.perfils && docs.perfils[0] ? `<img class="perfil" src="${docs.perfils[0]}">` : ""}
       <div class="g3"><div><h3>${t("Inclou")}</h3>${li(c.inclou)}<h3>${t("No inclou")}</h3>${li(c.noInclou)}</div><div><h3>${t("Material personal")}</h3>${li((f.material && f.material.persona) || [])}</div><div><h3>${t("Menjar i aigua")}</h3>${li(menjar)}</div></div>
@@ -229,5 +229,5 @@ const fitxes = (() => {
     } finally { box.remove(); }
   }
   const document_ = (titol, html) => `<!DOCTYPE html><html lang="${LANG}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(titol)}</title><style>${CSS}body{padding:10px}</style></head><body>${html}</body></html>`;
-  return {DEF, comercial, nivell, compara, prepara, client, guia: fitxaGuia, imprimeix, pdf, document: document_, fotoPropia, missatge};
+  return {DEF, comercial, nivell, compara, prepara, client, guia: fitxaGuia, imprimeix, pdf, carregaPdf, mapaEstatic, document: document_, fotoPropia, missatge};
 })();

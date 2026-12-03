@@ -216,15 +216,8 @@ a.trucar{display:flex;align-items:center;justify-content:center;gap:12px;backgro
     <div class="seg" id="segTema"><button data-v="auto" data-t="Automàtic">Automàtic</button><button data-v="light" data-t="Clar">Clar</button><button data-v="dark" data-t="Fosc">Fosc</button></div>
     <h3 style="margin-top:4px" data-t="Intel·ligència artificial">Intel·ligència artificial</h3>
     <p class="small" style="margin-top:0" data-t="Fita crea i guia les rutes amb el seu sistema expert (gratuït, sense connexió i en el teu idioma). Amb connexió consulta OpenStreetMap, Wikipedia, iNaturalist, la meteo, les antenes i el relleu per afinar-ho tot.">…</p>
-    <div class="seg" id="segMotor"><button data-v="auto" data-t="Automàtic">Automàtic</button><button data-v="dispositiu" data-t="Sense Claude">Sense Claude</button><button data-v="local" data-t="Només local">Només local</button></div>
     <p class="small mut" id="iaEstat"></p>
-    <div class="card" style="background:var(--sf2);box-shadow:none">
-      <b class="small" data-t="IA al mòbil (opcional, gratuïta)">IA al mòbil</b>
-      <p class="xs mut" style="margin:4px 0 8px" data-t="Un model de llenguatge que funciona dins del mòbil, sense connexió i sense clau. Es baixa una sola vegada (≈1,2 GB, amb wifi). Cal un mòbil recent amb WebGPU.">…</p>
-      <div class="fila"><button class="btn sm" id="llmBaixa" data-t="Baixar la IA al mòbil">…</button><span class="xs mut" id="llmEstat"></span></div>
-      <div class="prog"><b id="llmProg"></b></div>
-    </div>
-    <details><summary class="small" style="color:var(--blue);font-weight:700" data-t="Claude (opcional, amb clau pròpia)">Claude</summary>
+    <details><summary class="small" style="color:var(--blue);font-weight:700" data-t="Avançat: Claude amb clau pròpia (de pagament)">Avançat</summary>
       <label class="camp" style="margin-top:8px"><span data-t="Clau d'API de Claude">Clau d'API de Claude</span><input type="password" id="iaClau" placeholder="sk-ant-…" autocomplete="off"></label>
       <label class="fila small" style="margin:-2px 0 10px"><input type="checkbox" id="iaWeb" style="width:20px;height:20px"> <span data-t="Deixar que Claude cerqui a la web (telèfons, normativa) quan genera la fitxa">…</span></label>
       <div class="fila"><button class="btn sm" id="iaDesa" data-t="Desar">Desar</button><button class="btn sm ghost" id="iaProva" data-t="Provar la connexió">…</button><button class="btn sm ghost" id="iaTreu" data-t="Treure la clau">…</button></div>
@@ -283,8 +276,8 @@ a.trucar{display:flex;align-items:center;justify-content:center;gap:12px;backgro
   <div id="mEdit" class="edpanel" style="display:none"><b id="edTitol"></b><div id="edInfo" class="small" style="margin:4px 0 8px"></div>
     <div id="edCerca" class="fila nw" style="gap:6px;margin-bottom:6px"><input type="search" id="edCercaQ" data-tp="Cerca un lloc (poble, cim, refugi, pàrquing…)" style="flex:1;min-width:0;padding:9px 10px;border:1px solid var(--line);border-radius:10px;background:var(--sf2);color:var(--tx);font:inherit"><button class="btn sm" id="edCercaB" data-t="Cercar">Cercar</button><button class="btn sm ghost" id="edGps" data-tt="La meva posició">📍</button></div>
     <div id="edCercaR"></div>
-    <div id="edEines" class="fila" style="display:none;gap:6px;margin-bottom:6px"><button class="btn sm" data-eina="fi" data-t="Afegir al final">Afegir al final</button><button class="btn sm" data-eina="ini" data-t="Afegir a l'inici">Afegir a l'inici</button><button class="btn sm ghost" data-eina="nou" data-t="Dibuixar de nou">Dibuixar de nou</button></div>
-    <div class="fila" style="gap:6px"><button class="btn sm" id="edCami" data-t="Seguir camins">Seguir camins</button><button class="btn sm" id="edDesfer" data-t="Desfer">Desfer</button><button class="btn sm" id="edTorna" style="display:none" data-t="Tornar a l'inici">Tornar a l'inici</button><button class="btn sm ac" id="edDesa" data-t="Desar el pla">Desar el pla</button><button class="btn sm" id="edDia" style="display:none" data-t="+ Afegir un dia">+ Afegir un dia</button><button class="btn sm ghost" id="edCancela" data-t="Cancel·lar">Cancel·lar</button></div><div id="edForm"></div></div>
+    <div id="edEines" class="fila" style="display:none;gap:6px;margin-bottom:6px"><button class="btn sm" data-eina="fi" data-t="Afegir al final">Afegir al final</button><button class="btn sm" data-eina="ini" data-t="Afegir a l'inici">Afegir a l'inici</button><button class="btn sm" data-eina="tall" data-t="Substituir un tram">Substituir un tram</button><button class="btn sm ghost" data-eina="nou" data-t="Dibuixar de nou">Dibuixar de nou</button></div>
+    <div class="fila" style="gap:6px"><button class="btn sm" id="edCami" data-t="Seguir camins">Seguir camins</button><button class="btn sm" id="edDesfer" data-t="Desfer">Desfer</button><button class="btn sm" id="edTorna" style="display:none" data-t="Tornar a l'inici">Tornar a l'inici</button><button class="btn sm ac" id="edDesa" data-t="Desar el pla">Desar el pla</button><button class="btn sm ac" id="edAplica" style="display:none" data-t="Aplicar el canvi">Aplicar el canvi</button><button class="btn sm" id="edDia" style="display:none" data-t="+ Afegir un dia">+ Afegir un dia</button><button class="btn sm ghost" id="edCancela" data-t="Cancel·lar">Cancel·lar</button></div><div id="edForm"></div></div>
   <div class="mbar">
     <button id="mNord" data-tt="Nord amunt"><svg class="i" style="transition:transform .2s"><use href="#i-nord"/></svg></button>
     <button id="mMes" data-tt="Apropar"><svg class="i"><use href="#i-mes"/></svg></button>
@@ -378,6 +371,9 @@ a.trucar{display:flex;align-items:center;justify-content:center;gap:12px;backgro
 <script src="js/mapa.js"></script>
 <script src="js/editor.js"></script>
 <script src="js/perfil.js"></script>
+<script src="js/sol.js"></script>
+<script src="js/trobada.js"></script>
+<script src="js/vistes.js"></script>
 <script src="js/seguiment.js"></script>
 <script src="js/ia.js"></script>
 <script src="js/llicencia.js"></script>
@@ -385,6 +381,7 @@ a.trucar{display:flex;align-items:center;justify-content:center;gap:12px;backgro
 <script src="js/plans.js"></script>
 <script src="js/basica.js"></script>
 <script src="js/fitxes.js"></script>
+<script src="js/pdfclient.js"></script>
 <script src="js/app.js"></script>
 </body>
 </html>

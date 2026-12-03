@@ -9,7 +9,7 @@ const ia = (() => {
   const WEBLLM_URL = "https://cdn.jsdelivr.net/npm/@mlc-ai/web-llm@0.2.88/+esm", LLM_MODEL = "Qwen3-1.7B-q4f16_1-MLC";
   let cfg = Object.assign({motor: "auto", clau: "", web: false, llm: false}, store.get("ia", {}));
   let sdk = null, sessioDisp = null, llm = null, llmCarregant = null, historial = [];
-  const NOM_LANG = {es: "Spanish", ca: "Catalan", fr: "French", de: "German", en: "English"};
+  const NOM_LANG = {es: "Spanish", ca: "Catalan", fr: "French", it: "Italian", de: "German", en: "English"};
 
   // ---------- Coneixement de base (per als models de llenguatge) ----------
   const CONEIXEMENT = () => `You are the assistant inside Fita, the app of a professional mountain guide (hiking and trekking with clients, Spain and Europe). Talk like an expert fellow guide: short, actionable sentences. Always answer in ${NOM_LANG[LANG]}.
@@ -63,20 +63,20 @@ RULES: Use ONLY the data provided (route, state, weather, verified answer). If d
 
   // ---------- Assistent local (sistema expert de conversa) ----------
   const K = {
-    sortida: ["sortida", "salida", "sortim", "salimos", "depart", "abfahrt", "start", "start at"],
-    ordre: ["posa", "canvia", "pon", "cambia", "mets", "change", "set", "stell", "a les", "a las", "a ", "um "],
-    ritme: ["ritme", "ritmo", "rythme", "tempo", "pace", "factor"],
-    estat: ["com anem", "com va", "arribarem", "arribem", "arribada", "retard", "anem tard", "vamos", "llegamos", "llegada", "retraso", "quant falta", "cuanto falta", "eta", "on arrive", "retard", "combien", "wann kommen", "verspat", "ankunft", "how are we", "arrive", "late", "how long", "a quina hora arrib", "a que hora llegamos"],
-    seguent: ["proxim", "seguent", "siguiente", "proximo", "prochain", "suivant", "nachste", "next"],
-    plans: ["decisio", "decision", "limit", "pla b", "plan b", "plans b", "planes b", "alternativ", "escapator", "retirada", "abandon", "que fem si", "que hacemos si", "si plou", "si llueve", "s il pleut", "wenn es regnet", "what if", "if it rains", "lesio", "lesion", "blesse", "verletz", "injur", "notausstieg", "echappatoire"],
-    llum: ["posta", "fosc", "oscur", "llum", "luz", "noche", "frontal", "amanec", "coucher", "nuit", "lumiere", "sonnenuntergang", "dunkel", "licht", "sunset", "dark", "daylight", "headlamp", "sol "],
-    meteo: ["meteo", "temps", "tiempo", "vent", "viento", "pluja", "lluvia", "neu", "nieve", "fred", "frio", "tempesta", "tormenta", "boira", "niebla", "previsi", "calor", "pluie", "neige", "orage", "brouillard", "wetter", "regen", "schnee", "gewitter", "nebel", "wind", "weather", "rain", "snow", "storm", "fog"],
-    sos: ["112", "emergenc", "accident", "rescat", "rescate", "socor", "secours", "notfall", "rettung", "rescue", "coordenad", "coordonn", "koordinat", "coordinat", "on som", "donde estamos", "ou sommes", "wo sind", "where are we", "posicio", "ubicaci", "position", "standort"],
-    cob: ["cobertura", "couverture", "netz", "empfang", "coverage", "signal", "senyal", "senal", "mobil", "movil", "telefon"],
-    material: ["material", "motxilla", "mochila", "portar", "llevar", "equip", "sac a dos", "rucksack", "ausrust", "gear", "pack", "bring"],
-    riscos: ["risc", "riesgo", "perill", "peligro", "seguretat", "seguridad", "dificil", "dificultat", "dificultad", "exposat", "risque", "danger", "difficult", "risiko", "gefahr", "schwierig", "risk", "safety"],
-    explicar: ["natur", "paisat", "paisaj", "paysage", "landschaft", "landscape", "roca", "rock", "explic", "interpret", "histor", "curiosit", "geolog", "flora", "fauna", "patrimon", "que hi ha", "que hay", "llegend", "leyend", "legend", "sage", "arqueo", "archeo", "archao", "paleo", "fossil", "animal", "planta", "plant", "pflanze", "tier", "oiseau", "ocell", "pajaro", "vogel", "bird"],
-    resum: ["briefing", "resum", "resumen", "resume", "zusammenfassung", "summary", "fitxa", "ficha", "fiche", "quants km", "cuantos km", "desnivell", "desnivel", "denivele", "hohenmeter", "elevation gain", "distancia", "distance", "durada", "duracion", "duree", "dauer", "duration", "mide"]
+    sortida: ["sortida", "salida", "sortim", "salimos", "depart", "abfahrt", "start", "start at", "partenza", "partiamo"],
+    ordre: ["posa", "canvia", "pon", "cambia", "mets", "change", "set", "stell", "a les", "a las", "a ", "um ", "metti", "cambia", "alle "],
+    ritme: ["ritme", "ritmo", "rythme", "tempo", "pace", "factor", "ritmo", "passo"],
+    estat: ["com anem", "com va", "arribarem", "arribem", "arribada", "retard", "anem tard", "vamos", "llegamos", "llegada", "retraso", "quant falta", "cuanto falta", "eta", "on arrive", "retard", "combien", "wann kommen", "verspat", "ankunft", "how are we", "arrive", "late", "how long", "a quina hora arrib", "a que hora llegamos", "come andiamo", "quanto manca", "arriveremo", "arrivo", "ritardo", "in ritardo"],
+    seguent: ["proxim", "seguent", "siguiente", "proximo", "prochain", "suivant", "nachste", "next", "prossimo", "successivo"],
+    plans: ["decisio", "decision", "limit", "pla b", "plan b", "plans b", "planes b", "alternativ", "escapator", "retirada", "abandon", "que fem si", "que hacemos si", "si plou", "si llueve", "s il pleut", "wenn es regnet", "what if", "if it rains", "lesio", "lesion", "blesse", "verletz", "injur", "notausstieg", "echappatoire", "decisione", "limite", "piano b", "alternativ", "ritirata", "se piove", "cosa facciamo se"],
+    llum: ["posta", "fosc", "oscur", "llum", "luz", "noche", "frontal", "amanec", "coucher", "nuit", "lumiere", "sonnenuntergang", "dunkel", "licht", "sunset", "dark", "daylight", "headlamp", "sol ", "tramonto", "buio", "luce", "frontale", "notte"],
+    meteo: ["meteo", "temps", "tiempo", "vent", "viento", "pluja", "lluvia", "neu", "nieve", "fred", "frio", "tempesta", "tormenta", "boira", "niebla", "previsi", "calor", "pluie", "neige", "orage", "brouillard", "wetter", "regen", "schnee", "gewitter", "nebel", "wind", "weather", "rain", "snow", "storm", "fog", "meteo", "tempo", "vento", "pioggia", "neve", "freddo", "temporale", "nebbia", "previsione", "caldo"],
+    sos: ["112", "emergenc", "accident", "rescat", "rescate", "socor", "secours", "notfall", "rettung", "rescue", "coordenad", "coordonn", "koordinat", "coordinat", "on som", "donde estamos", "ou sommes", "wo sind", "where are we", "posicio", "ubicaci", "position", "standort", "emergenz", "soccorso", "incidente", "coordinate", "dove siamo"],
+    cob: ["cobertura", "couverture", "netz", "empfang", "coverage", "signal", "senyal", "senal", "mobil", "movil", "telefon", "copertura", "segnale", "telefono", "cellulare"],
+    material: ["material", "motxilla", "mochila", "portar", "llevar", "equip", "sac a dos", "rucksack", "ausrust", "gear", "pack", "bring", "materiale", "zaino", "portare", "attrezzatura"],
+    riscos: ["risc", "riesgo", "perill", "peligro", "seguretat", "seguridad", "dificil", "dificultat", "dificultad", "exposat", "risque", "danger", "difficult", "risiko", "gefahr", "schwierig", "risk", "safety", "rischio", "pericol", "sicurezza", "difficil", "espost"],
+    explicar: ["natur", "paisat", "paisaj", "paysage", "landschaft", "landscape", "roca", "rock", "explic", "interpret", "histor", "curiosit", "geolog", "flora", "fauna", "patrimon", "que hi ha", "que hay", "llegend", "leyend", "legend", "sage", "arqueo", "archeo", "archao", "paleo", "fossil", "animal", "planta", "plant", "pflanze", "tier", "oiseau", "ocell", "pajaro", "vogel", "bird", "natura", "paesaggio", "roccia", "spiega", "storia", "curiosit", "geologia", "leggend", "patrimonio", "cosa c e"],
+    resum: ["briefing", "resum", "resumen", "resume", "zusammenfassung", "summary", "fitxa", "ficha", "fiche", "quants km", "cuantos km", "desnivell", "desnivel", "denivele", "hohenmeter", "elevation gain", "distancia", "distance", "durada", "duracion", "duree", "dauer", "duration", "mide", "riassunto", "scheda", "quanti km", "dislivello", "distanza"]
   };
   function local(pregunta) {
     const E = fonts(), q = " " + norm(pregunta) + " ";
@@ -94,8 +94,8 @@ RULES: Use ONLY the data provided (route, state, weather, verified answer). If d
       if (x.seguretat) out.push("⚠ " + x.seguretat); if (x.explicar) out.push(t("Per explicar") + ": " + x.explicar); if (x.pregunta) out.push(t("Pregunta") + ": " + x.pregunta);
       return {text: out.join("\n"), fonts: F}; } }
     const g0 = ruta.guia || {}, rs0 = g0.resums || {};
-    if (hi(q, ["senyal", "marca", "marques", "gr ", "pr ", "sl ", "balis", "balisage", "markier", "waymark", "sender", "sendero", "trail"]) && rs0.senders) return {text: rs0.senders, fonts: ["OpenStreetMap"]};
-    if (hi(q, ["clima", "climat", "klima", "climate", "normal", "habitual", "sol fer", "suele hacer", "fait d", "typisch", "usually"])) return {text: rs0.clima || t("Encara no hi ha dades de clima: genera la fitxa amb connexió."), fonts: ["Open-Meteo ERA5"]};
+    if (hi(q, ["senyal", "marca", "marques", "gr ", "pr ", "sl ", "balis", "balisage", "markier", "waymark", "sender", "sendero", "trail", "sentiero", "segnav"]) && rs0.senders) return {text: rs0.senders, fonts: ["OpenStreetMap"]};
+    if (hi(q, ["clima", "climat", "klima", "climate", "normal", "habitual", "sol fer", "suele hacer", "fait d", "typisch", "usually", "di solito", "clima"])) return {text: rs0.clima || t("Encara no hi ha dades de clima: genera la fitxa amb connexió."), fonts: ["Open-Meteo ERA5"]};
     if (hi(q, ["acces", "acceso", "zugang", "anfahrt", "anreise", "parking", "aparca", "transport", "autobus", " bus", "tren ", "train", " zug", "com arribar", "com s hi arriba", "com hi arribem", "como llegar", "como se llega", "como llego", "como llegamos al inicio", "how to get", "how do we get", "comment aller", "comment s y rendre", "wie kommt man"])) { const pr = rs0.practica ? rs0.practica + "\n" : ""; const pl = (ruta.osm && ruta.osm.accessos || []).filter(a => a.tipus !== "pista" && a.nom).slice(0, 3).map(a => a.nom); return {text: pr + (pl.length ? t("Accessos amb vehicle a prop") + ": " + [...new Set(pl)].join(", ") + "." : "") || t("Sense informació pràctica desada."), fonts: ["Wikivoyage", "OpenStreetMap"]}; }
     if (hi(q, K.cob)) {
       const c = ruta.cob && ruta.cob[d];
@@ -113,7 +113,7 @@ RULES: Use ONLY the data provided (route, state, weather, verified answer). If d
       if (ll.length) out.push(ll.map(l => `${l.factor}: ${l.llindar} → **${l.pla}**`).join("\n"));
       if (pls.length) out.push(pls.map(p => `**${p.codi}** · ${nomPla(p)}: ${fmtKm(p.dist || 0)}, ${fmtDur(p.min)}${p.guany ? " · " + t("estalvia {0}", fmtDur(p.guany)) : ""}${p.quan ? ". " + p.quan : ""}`).join("\n"));
       else out.push(t("No hi ha plans B en aquest dia."));
-      if (hi(q, ["lesi", "ferit", "herido", "injur", "blesse", "verletz"])) out.push(t("Ferit que no camina o hipotèrmia amb confusió: **112**, no baixar-lo a peu. Abrigar i aïllar de terra."));
+      if (hi(q, ["lesi", "ferit", "herido", "injur", "blesse", "verletz", "ferito"])) out.push(t("Ferit que no camina o hipotèrmia amb confusió: **112**, no baixar-lo a peu. Abrigar i aïllar de terra."));
       return {text: out.join("\n"), fonts: F};
     }
     if (hi(q, K.llum)) {
@@ -365,6 +365,11 @@ RULES: Use ONLY the data provided (route, state, weather, verified answer). If d
     pas(t("MIDE estimat i orientació dels trams (solell / obaga)"));
     // 7. interpretació
     if (on) { try { sub(t("Buscant història, llegendes, flora i fauna…")); ruta.guia = await guia.recull(ruta, ans.flatMap(a => a ? a.wpts : []), ruta.osm, LANG, x => sub(x)); const n = guia.TEMES.reduce((s, k) => s + ruta.guia.temes[k].length, 0); pas(t("Guia d'interpretació: {0} elements ({1})", n, ruta.guia.fonts.join(", "))); } catch (e) { pas(t("Interpretació: sense dades ara"), false); } }
+    // 7a. on som (municipi, comarca, pobles al voltant) i què es veu des del punt més alt i els miradors
+    if (on && ruta.guia) {
+      try { const p0 = ans[0].pts[Math.floor(ans[0].pts.length / 2)]; ruta.guia.entorn = await vistes.entorn(p0[0], p0[1]); } catch (e) {}
+      try { sub(t("Què es veu des dels cims i miradors…")); ruta.guia.vistes = await vistes.ruta(ruta, ans, c => sub(t("Què es veu des de {0}…", c))); const n = Object.keys(ruta.guia.vistes).length; if (n) pas(t("Panorames calculats amb el relleu: {0} punts", n)); } catch (e) {}
+    }
     // 7b. redacció dels resums amb IA, si n'hi ha (al mòbil o Claude); si no, es queden els del sistema expert
     if (ruta.guia && ruta.guia.resums && (llm || (cfg.clau && on && cfg.motor === "auto"))) {
       try { sub(t("Millorant els resums amb IA…")); ruta.guia.resumsBase = {...ruta.guia.resums}; for (const [k, v] of Object.entries(ruta.guia.resums)) ruta.guia.resums[k] = await redacta(v, k) || v; pas(t("Resums redactats amb IA")); } catch (e) {}
@@ -378,6 +383,8 @@ RULES: Use ONLY the data provided (route, state, weather, verified answer). If d
     }
     // 9. meteo
     if (on) { try { await meteo.carrega(ruta, ans.filter(Boolean)); pas(metno.ambOpenMeteo() ? t("Previsió meteo per punts i 4 models") : t("Previsió meteo per punts (MET Norway)")); } catch (e) { pas(t("Meteo no disponible ara"), false); } }
+    // 9b. sol, ombra i abric per trams (amb la previsió si n'hi ha; si no, amb el clima habitual)
+    try { sub(t("Sol, ombra i abric per trams…")); await solar.calculaRuta(ruta, ans); pas(t("Sol, ombra i abric per a cada tram")); } catch (e) {}
     // 10. textos
     ruta.fitxa = {...(ruta.fitxa || {}), ...fitxaLocal(ruta, ans.filter(Boolean))};
     pas(t("Fitxa: riscos, llindars, material, telèfons, interpretació i briefing"));

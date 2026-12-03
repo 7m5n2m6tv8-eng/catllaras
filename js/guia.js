@@ -7,16 +7,17 @@ const guia = (() => {
   const TEMES = ["historia", "llegendes", "arqueologia", "paleontologia", "geologia", "flora", "fauna", "natura"];
   // paraules per classificar articles (tots els idiomes)
   const KW = {
-    llegendes: /llegend|leyend|légende|legend|sage\b|mite\b|mito\b|mythe|bruix|brujas|sorcière|hexe|encantad|dimoni|demonio|diable|teufel|drac\b|dragón|dragon|tresor|tesoro/i,
-    arqueologia: /arqueol|archéol|archäolog|archaeolog|dolmen|menhir|megal|neol[ií]t|néolith|bronze|bronce|ibèric|ibéric|ibère|roman[ao]? |romain|römisch|roman villa|vil·la romana|villa romana|jaciment|yacimiento|necr[oò]pol|poblat|castro/i,
-    paleontologia: /paleont|palaeont|fòssil|fósil|fossil|dinosaure|dinosaurio|dinosaur|ammon|icnit|icnita|trilob|juràssic|jurásico|jurassique|jura\b|cretaci|cretácico|crétacé|kreide/i,
-    geologia: /geolog|géolog|calcàri|calcár|calcaire|kalk|granit|conglomer|karst|càrstic|kárstic|plegament|pliegue|anticlinal|falla\b|faille|verwerfung|glacera|glaciar|glacier|gletscher|erosi|mineral|mina\b|mines\b|minería|carbó|carbón/i,
-    historia: /castell|castillo|château|burg\b|castle|esglési|iglesi|église|kirche|church|ermit|monest|monaster|abbaye|kloster|abbey|segle|siglo|siècle|jahrhundert|century|guerra|war\b|krieg|medieval|edat mitjana|edad media|moyen âge|mittelalter|middle ages|pont\b|puente|torre|tower|fàbrica|fábrica|usine|colònia|colonia|ferrocarril|tren|gaudí/i,
-    natura: /parc natural|parque natural|parc naturel|naturpark|natural park|reserva|réserve|reservat|espai natural|espacio natural|xarxa natura|red natura|natura 2000|protegit|protegido|protégé|geschützt|protected/i
+    llegendes: /llegend|leyend|légende|legend|sage\b|mite\b|mito\b|mythe|bruix|brujas|sorcière|hexe|encantad|dimoni|demonio|diable|teufel|drac\b|dragón|dragon|tresor|tesoro|leggend|strega|drago/i,
+    arqueologia: /arqueol|archéol|archäolog|archaeolog|dolmen|menhir|megal|neol[ií]t|néolith|bronze|bronce|ibèric|ibéric|ibère|roman[ao]? |romain|römisch|roman villa|vil·la romana|villa romana|jaciment|yacimiento|necr[oò]pol|poblat|castro|archeolog|necropol|romano /i,
+    paleontologia: /paleont|palaeont|fòssil|fósil|fossil|dinosaure|dinosaurio|dinosaur|ammon|icnit|icnita|trilob|juràssic|jurásico|jurassique|jura\b|cretaci|cretácico|crétacé|kreide|fossil|giurassic|cretaceo/i,
+    geologia: /geolog|géolog|calcàri|calcár|calcaire|kalk|granit|conglomer|karst|càrstic|kárstic|plegament|pliegue|anticlinal|falla\b|faille|verwerfung|glacera|glaciar|glacier|gletscher|erosi|mineral|mina\b|mines\b|minería|carbó|carbón|calcare|granito|carsic|ghiacciai|faglia|miniera/i,
+    historia: /castell|castillo|château|burg\b|castle|esglési|iglesi|église|kirche|church|ermit|monest|monaster|abbaye|kloster|abbey|segle|siglo|siècle|jahrhundert|century|guerra|war\b|krieg|medieval|edat mitjana|edad media|moyen âge|mittelalter|middle ages|pont\b|puente|torre|tower|fàbrica|fábrica|usine|colònia|colonia|ferrocarril|tren|gaudí|castello|chiesa|abbazia|eremo|secolo|guerra|medioev/i,
+    natura: /parc natural|parque natural|parc naturel|naturpark|natural park|reserva|réserve|reservat|espai natural|espacio natural|xarxa natura|red natura|natura 2000|protegit|protegido|protégé|geschützt|protected|parco naturale|parco nazionale|riserva|protett/i
   };
   const KW_CERCA = {
     ca: {llegendes: "llegenda", arqueologia: "jaciment arqueològic", paleontologia: "fòssils", geologia: "geologia", historia: "història"},
     es: {llegendes: "leyenda", arqueologia: "yacimiento arqueológico", paleontologia: "fósiles", geologia: "geología", historia: "historia"},
+    it: {llegendes: "leggenda", arqueologia: "sito archeologico", paleontologia: "fossili", geologia: "geologia", historia: "storia"},
     fr: {llegendes: "légende", arqueologia: "site archéologique", paleontologia: "fossiles", geologia: "géologie", historia: "histoire"},
     de: {llegendes: "Sage", arqueologia: "archäologische Fundstätte", paleontologia: "Fossilien", geologia: "Geologie", historia: "Geschichte"},
     en: {llegendes: "legend", arqueologia: "archaeological site", paleontologia: "fossils", geologia: "geology", historia: "history"}};
@@ -29,7 +30,7 @@ const guia = (() => {
     return out;
   }
   async function inat(lat, lon, radi, lang, taxa) {
-    const loc = {ca: "ca", es: "es", fr: "fr", de: "de", en: "en"}[lang] || "es";
+    const loc = {ca: "ca", es: "es", fr: "fr", it: "it", de: "de", en: "en"}[lang] || "es";
     const r = await fetchT(`https://api.inaturalist.org/v1/observations/species_counts?lat=${lat.toFixed(4)}&lng=${lon.toFixed(4)}&radius=${radi}&quality_grade=research&iconic_taxa=${taxa}&locale=${loc}&per_page=14`, 20000);
     if (!r.ok) throw new Error("iNaturalist " + r.status); return (await r.json()).results || [];
   }

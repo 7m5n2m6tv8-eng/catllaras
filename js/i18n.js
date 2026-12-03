@@ -1,13 +1,13 @@
-// Fita · idiomes: castellà, català, francès, alemany i anglès.
+// Fita · idiomes: castellà, català, francès, italià, alemany i anglès.
 // Les claus són el text en català; els diccionaris (js/i18n-dict.js) en donen la traducció. {0}, {1}… són valors.
 "use strict";
-const IDIOMES = {es: "Español", ca: "Català", fr: "Français", de: "Deutsch", en: "English"};
+const IDIOMES = {es: "Español", ca: "Català", fr: "Français", it: "Italiano", de: "Deutsch", en: "English"};
 let LANG = (() => {
   try { const s = JSON.parse(localStorage.getItem("fita_lang")); if (s && IDIOMES[s]) return s; } catch (e) {}
   for (const l of navigator.languages || [navigator.language || "es"]) { const k = String(l).slice(0, 2).toLowerCase(); if (IDIOMES[k]) return k; }
   return "es";
 })();
-const LOCALE = {es: "es-ES", ca: "ca-ES", fr: "fr-FR", de: "de-DE", en: "en-GB"};
+const LOCALE = {es: "es-ES", ca: "ca-ES", fr: "fr-FR", it: "it-IT", de: "de-DE", en: "en-GB"};
 function t(s, ...a) {
   let r = (typeof I18N !== "undefined" && I18N[LANG] && I18N[LANG][s]) || s;
   if (a.length) r = r.replace(/\{(\d)\}/g, (m, i) => a[i] ?? "");
