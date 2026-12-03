@@ -1,7 +1,7 @@
 // Fita · aplicació: biblioteca de rutes, importació de GPX, pantalles (Ara, Mapa, Guia, Fitxa, Meteo, 112),
 // assistent IA, edició de la fitxa, impressió i mode prova. Tots els textos passen per t() (5 idiomes).
 "use strict";
-const VERSIO = "3.3.0";
+const VERSIO = "3.4.0";
 let R = null, ANS = [], D = 0, PLA = "A", VISTA = store.get("vista", "rutes"), LLISTA = [], estatOff = null, perfilAra = null, perfilFitxa = null;
 let tramDe = "pos", tramA = null, temaGuia = store.get("temaGuia", "aprop");
 const C = id => document.getElementById(id);
@@ -219,6 +219,20 @@ function pintaAra() {
   C("btRec").querySelector("span").textContent = t(seguiment.gravant() ? "Gravant…" : "Gravar"); C("btRec").classList.toggle("bad", seguiment.gravant());
   const wk = seguiment.wake(); C("btWake").textContent = !wk.pot ? t("Pantalla encesa: no disponible") : wk.on ? t("Pantalla encesa ✓") : t("Pantalla sempre encesa"); C("btWake").disabled = !wk.pot;
   C("gpsEstat").textContent = g ? `GPS ±${Math.round(g.acc)} m · ${new Date(g.t).toLocaleTimeString(LOCALE[LANG], {hour: "2-digit", minute: "2-digit"})}${seguiment.alarma() ? " · " + t("alarma de fora de ruta activa") : ""}` : t(ac ? "Buscant senyal GPS…" : "GPS aturat · funciona sense cobertura.");
+  if (NAV && VISTA === "mapa") colocaAra();
+}
+// Navegació: el contingut d'«Ara» es mou a un panell plegable sobre el mapa mentre se segueix el track
+let NAV = store.get("navega", false);
+function colocaAra() {
+  const dins = NAV && VISTA === "mapa", cos = C("araCos"), dest = dins ? C("maCos") : C("v-ara");
+  if (cos.parentElement !== dest) dest.appendChild(cos);
+  C("mapAra").style.display = dins ? "flex" : "none";
+  mapa.posaOffY(dins ? Math.round(C("mapAra").offsetHeight / 2) : 0);
+}
+function navega(on) {
+  NAV = on; store.set("navega", on);
+  if (on) { if (!R || !an()) return vesA("rutes"); if (!seguiment.actiu()) seguiment.engega(); if (VISTA !== "mapa") vesA("mapa"); pintaAra(); colocaAra(); mapa.seguir(true); }
+  else colocaAra();
 }
 // Calculadora de tram: de X (o de la posició) a Y: distància, desnivell, temps i hora d'arribada; i taula des d'aquí
 function pintaTram(A, S) {
@@ -715,6 +729,7 @@ function vesA(v) {
   $$("#nav button").forEach(b => b.classList.toggle("on", b.dataset.v === v));
   $$(".vista").forEach(s => s.classList.toggle("on", s.id === "v-" + v));
   if (v === "mapa") mapa.mostra();
+  colocaAra(); if (v === "mapa" && NAV) pintaAra();
   if (v === "fitxa") pintaFitxa(); if (v === "guia") pintaGuia(); if (v === "meteo") { pintaMeteo(); mostraTemps(); fronts.mostra(C("frCos")); } if (v === "sos") pintaSos(); if (v === "rutes") pintaLlista(); if (v === "ara") pintaAra();
   if (v !== "mapa") window.scrollTo(0, 0);
 }
@@ -741,7 +756,7 @@ function lliga() {
   C("btExemple").onclick = exemple;
   C("fCopia").onchange = async e => { const f = e.target.files[0]; e.target.value = ""; if (!f) return; try { await rebRuta(await f.text()); } catch (er) { avis(er.message, "bad"); } };
   document.addEventListener("click", async e => {
-    const x = e.target.closest("[data-obre],[data-esborra],[data-copia],[data-dia],[data-pla],[data-hisom],[data-edita],[data-seguir],[data-treupla],[data-tanca],[data-ves],[data-genera],[data-capa],[data-estil],[data-tema],[data-llegeix],[data-llegeixtext],[data-doc],[data-imp],[data-placentra],[data-plaveu],[data-envia],[data-plans],[data-editatracat],[data-ritme],[data-ritmedef]"); if (!x) return;
+    const x = e.target.closest("[data-obre],[data-esborra],[data-copia],[data-dia],[data-pla],[data-hisom],[data-edita],[data-seguir],[data-treupla],[data-tanca],[data-ves],[data-genera],[data-capa],[data-estil],[data-tema],[data-llegeix],[data-llegeixtext],[data-doc],[data-imp],[data-placentra],[data-plaveu],[data-envia],[data-plans],[data-editatracat],[data-ritme],[data-ritmedef],[data-navega]"); if (!x) return;
     const ds = x.dataset;
     if (ds.obre) await obre(ds.obre, "ara");
     else if (ds.esborra) { if (confirm(t("Esborrar aquesta ruta del mòbil?"))) { await db.esborra(ds.esborra); if (R && R.id === ds.esborra) { R = null; ANS = []; store.del("rutaActiva"); mapa.setRuta(null, []); } await carregaLlista(); pintaTot(); } }
@@ -756,11 +771,12 @@ function lliga() {
     else if (ds.pla) posaPla(ds.pla);
     else if (ds.hisom) seguiment.marca(ds.hisom, seguiment.marques()[ds.hisom] !== undefined ? null : undefined);
     else if (ds.edita) editaPunt(ds.edita);
-    else if (ds.seguir) { C("fPlans").classList.remove("on"); posaPla(ds.seguir); vesA("ara"); }
+    else if (ds.seguir) { C("fPlans").classList.remove("on"); posaPla(ds.seguir); navega(true); }
     else if (ds.placentra) { const p = ds.placentra === "A" ? {pts: an().pts} : (R.plansCalc || []).find(y => y.codi === ds.placentra); if (!p) return; C("fPlans").classList.remove("on"); if (VISTA !== "mapa") vesA("mapa"); if (ds.placentra !== "A") mapa.amaga(ds.placentra, false); mapa.destaca(ds.placentra === "A" ? null : ds.placentra); setTimeout(() => mapa.encaixaPts(p.pts), 60); }
     else if (ds.plaveu) { mapa.amaga(ds.plaveu, !mapa.amagat(ds.plaveu)); obrePlans(); }
     else if (ds.treupla) { const p = (R.plansCalc || []).find(y => y.codi === ds.treupla); if (!p || !confirm(t("Treure el pla {0}?", p.codi))) return; if (p.importat) R.plans = R.plans.filter(y => y.id !== p.id); else if (p.tipus === "A+" || p.tipus === "C") R.plansExtra = (R.plansExtra || []).filter(y => !(y.tipus === p.tipus && y.dia === p.dia && y.desti && p.desti && y.desti.nom === p.desti.nom)); else R.plansAuto = R.plansAuto.filter(y => !(y.desde === p.desde && y.dia === p.dia)); if (PLA === p.codi) posaPla("A"); await recalcula(); if (C("fPlans").classList.contains("on")) obrePlans(); }
     else if (ds.tanca) C(ds.tanca).classList.remove("on");
+    else if (ds.navega !== undefined) navega(true);
     else if (ds.ves) vesA(ds.ves);
     else if (ds.genera !== undefined) { if (!navigator.onLine) avis(t("Sense connexió: es fa el que es pot i la resta es completa després."), "warn"); genera(); }
     else if (ds.capa) { mapa.posaCapa(ds.capa); obreCapes(); }
@@ -784,6 +800,9 @@ function lliga() {
   C("btExpl").onclick = () => vesA("guia");
   C("sosGps").onclick = () => { if (!seguiment.actiu()) seguiment.engega(); };
   C("btRec").onclick = () => { if (!seguiment.actiu()) seguiment.engega(); seguiment.grava(!seguiment.gravant()); };
+  C("btNav").onclick = () => navega(true);
+  C("maTanca").onclick = () => navega(false);
+  C("maTog").onclick = () => { C("mapAra").classList.toggle("min"); colocaAra(); };
   C("btWake").onclick = () => seguiment.posaWake(!seguiment.wake().on);
   C("sosCopia").onclick = () => { navigator.clipboard && navigator.clipboard.writeText(C("sosTxt").textContent).then(() => avis(t("Copiat"))); };
   C("sosSms").onclick = () => { location.href = "sms:?&body=" + encodeURIComponent(C("sosTxt").textContent); };
@@ -846,13 +865,13 @@ async function inicia() {
   seguiment.onCanvi((tipus, txt) => {
     if (tipus === "gpsErr") avis(txt, "bad");
     if (tipus === "rumb") { mapa.setRumb(seguiment.rumb()); return; }
-    mapa.setGps(seguiment.gps()); mapa.setRastre(seguiment.rastre()); if (VISTA === "ara") pintaAra(); if (VISTA === "sos") pintaSos(); pintaCap();
+    mapa.setGps(seguiment.gps()); mapa.setRastre(seguiment.rastre()); if (VISTA === "ara" || (NAV && VISTA === "mapa")) pintaAra(); if (VISTA === "sos") pintaSos(); pintaCap();
   });
   try { await carregaLlista(); } catch (e) { avis(e.message, "bad"); }
   const act = store.get("rutaActiva", null);
   if (act && LLISTA.some(r => r.id === act)) await obre(act); else if (LLISTA[0]) await obre(LLISTA[0].id);
   vesA(R ? (VISTA === "rutes" ? "ara" : VISTA) : "rutes"); pintaCap(); pintaEstatIA();
-  setInterval(() => { pintaCap(); if (VISTA === "ara") pintaAra(); }, 15000);
+  setInterval(() => { pintaCap(); if (VISTA === "ara" || (NAV && VISTA === "mapa")) pintaAra(); }, 15000);
   if (R) mapa.estatOffline().then(e => { estatOff = e; if (VISTA === "ara") pintaAra(); });
   if ("serviceWorker" in navigator && (location.protocol === "https:" || location.hostname === "localhost")) {
     navigator.serviceWorker.register("sw.js").then(reg => reg.addEventListener("updatefound", () => { const w = reg.installing; w && w.addEventListener("statechange", () => { if (w.state === "installed" && navigator.serviceWorker.controller) { const d = document.createElement("div"); d.className = "alerta info"; d.style.cssText = "position:fixed;left:12px;right:12px;bottom:calc(var(--nh) + 16px);z-index:80"; d.innerHTML = `${svgI("info")}<span class="esp"><b>${t("Hi ha una versió nova de Fita.")}</b></span><button class="btn sm ac">${t("Actualitzar")}</button>`; d.querySelector("button").onclick = () => location.reload(); document.body.appendChild(d); } }); })).catch(() => {});

@@ -113,6 +113,20 @@ details>summary{cursor:pointer;list-style:none}details>summary::-webkit-details-
 .mbar2{position:absolute;left:10px;top:10px;z-index:2;display:flex;gap:8px}
 .mbar2 button{width:auto;padding:0 14px;font:700 13.5px inherit;gap:6px;display:flex;align-items:center}
 .edpanel{position:absolute;left:10px;right:66px;bottom:12px;z-index:3;max-height:72vh;overflow:auto;background:var(--sf);border-radius:14px;box-shadow:0 2px 12px rgba(0,0,0,.25);padding:10px 12px;font-size:13.5px}#edCami.on,#edEines .btn.on{background:var(--ac);color:var(--acTx)}
+#mapAra{position:absolute;left:8px;right:62px;bottom:10px;z-index:3;background:var(--bg);border-radius:16px;box-shadow:0 4px 18px rgba(0,0,0,.3);max-height:62%;display:flex;flex-direction:column;overflow:hidden}
+#mapAra .maCap{display:flex;align-items:center;gap:8px;padding:6px 10px 4px;border-bottom:1px solid var(--line);background:var(--sf)}
+#mapAra .maCap b{flex:1;font-size:14px}
+.maNansa{border:0;background:none;padding:6px 10px;cursor:pointer}.maNansa span{display:block;width:34px;height:5px;border-radius:3px;background:var(--line)}
+#maCos{overflow:auto;padding:8px;-webkit-overflow-scrolling:touch}
+#maCos .card{margin-bottom:8px;padding:10px 12px}#maCos .gran{font-size:26px}
+#mapAra.min{max-height:46%}
+#mapAra.min #araDia,#mapAra.min #araPla,#mapAra.min #araFase,#mapAra.min #araCos>.card:not(#araPrin),#mapAra.min #araKpis .kpi:nth-child(n+5),#mapAra.min #araAlertes .alerta:nth-child(n+2){display:none}
+#mapAra.min #araCos>.fila{display:none}
+#mapAra #araKpis{margin-bottom:8px!important}
+#mapAra.min #araPrin{padding:8px 10px;margin-bottom:6px}#mapAra.min #araPrin b{font-size:16px!important}#mapAra.min #araPrin .gran{font-size:22px}#mapAra.min #araPrin p.warn{display:none}
+#mapAra.min #araKpis{display:flex;overflow-x:auto;gap:6px;margin-bottom:0!important}#mapAra.min #araKpis .kpi{flex:0 0 auto;min-width:92px;padding:6px 8px}#mapAra.min #araKpis .kpi b{font-size:15px}#mapAra.min #araKpis .kpi span{font-size:11px}
+#mapAra.min #araAlertes .alerta{padding:6px 10px;margin-bottom:6px;font-size:12.5px}#mapAra.min #araAlertes .alerta div{display:none}
+#mapAra #btNav{display:none}
 #mapInfo{position:absolute;left:10px;right:66px;bottom:12px;z-index:2;background:var(--sf);border-radius:14px;box-shadow:0 2px 12px rgba(0,0,0,.2);padding:8px 12px;font-size:13px;display:none}
 .full{position:fixed;inset:0;z-index:60;background:rgba(0,0,0,.4);display:none;align-items:flex-end;justify-content:center}
 .full.on{display:flex}
@@ -258,6 +272,7 @@ a.trucar{display:flex;align-items:center;justify-content:center;gap:12px;backgro
         <button class="btn" id="btRec"><svg class="i"><use href="#i-rec"/></svg><span data-t="Gravar">Gravar</span></button>
         <button class="btn" id="btExpl"><svg class="i"><use href="#i-guia"/></svg><span data-t="Explicar">Explicar</span></button>
         <button class="btn ghost sm" id="btWake"></button>
+        <button class="btn" id="btNav">🗺 <span data-t="Navegar al mapa">Navegar al mapa</span></button>
       </div>
       <p class="small mut" id="gpsEstat" style="margin:8px 0 0"></p>
     </div>
@@ -286,6 +301,7 @@ a.trucar{display:flex;align-items:center;justify-content:center;gap:12px;backgro
     <button id="mEncaixa" data-tt="Veure tota la ruta"><svg class="i"><use href="#i-encaixa"/></svg></button>
   </div>
   <div id="mapInfo"></div>
+  <div id="mapAra" class="min" style="display:none"><div class="maCap"><button id="maTog" class="maNansa" data-tt="Més detalls"><span></span></button><b data-t="Ara">Ara</b><button class="btn sm ghost" id="maTanca" data-t="Tancar">Tancar</button></div><div id="maCos"></div></div>
 </section>
 
 <!-- ============ GUIA ============ -->

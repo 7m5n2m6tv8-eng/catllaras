@@ -185,7 +185,10 @@ const mapa = (() => {
     for (let z = 17; z >= 3; z -= .25) { if (wx(bb.e, z) - wx(bb.w, z) < W - 2 * marg && wy(bb.s, z) - wy(bb.n, z) < H - 2 * marg) { Z = z; break; } }
     cLat = (bb.s + bb.n) / 2; cLon = (bb.w + bb.e) / 2; dibuixa();
   }
-  function posaSeguir(on) { seguir = on; const b = $("#mSeguir"); if (b) b.classList.toggle("on", on); if (on && pos) { cLat = pos.lat; cLon = pos.lon; if (Z < 14) Z = 15; dibuixa(); } }
+  let offY = 0;
+  // centra el mapa perquè el punt quedi offY píxels per sobre del centre (respectant la rotació)
+  function centraGps(p) { const gx = wx(p.lon, Z), gy = wy(p.lat, Z); cLon = lonOf(gx + offY * sr, Z); cLat = latOf(gy + offY * cr, Z); }
+  function posaSeguir(on) { seguir = on; const b = $("#mSeguir"); if (b) b.classList.toggle("on", on); if (on && pos) { if (Z < 14) Z = 15; centraGps(pos); dibuixa(); } }
 
   // ---------- Teselles sense cobertura ----------
   function llistaTeselles(c) {
@@ -228,7 +231,8 @@ const mapa = (() => {
       if (ruta && (nova || encaixar) && ANS[d]) encaixa(ANS[d].bbox); else dibuixa();
     },
     setPla(codi) { plaAct = codi; dibuixa(); },
-    setGps(p) { pos = p; aplicaRumb(); if (seguir && p) { cLat = p.lat; cLon = p.lon; } dibuixa(); },
+    setGps(p) { pos = p; aplicaRumb(); if (seguir && p) centraGps(p); dibuixa(); },
+    posaOffY(px) { offY = px || 0; if (seguir && pos) centraGps(pos); dibuixa(); },
     setRumb(h) { hdg = h; aplicaRumb(); dibuixa(); },
     mode: () => mode, posaMode, nord() { posaMode(mode === "nord" ? "rumb" : "nord"); },
     setCob(c) { cob = c; dibuixa(); },
