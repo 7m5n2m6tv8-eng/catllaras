@@ -1,7 +1,7 @@
 // Fita · aplicació: biblioteca de rutes, importació de GPX, pantalles (Ara, Mapa, Guia, Fitxa, Meteo, 112),
 // assistent IA, edició de la fitxa, impressió i mode prova. Tots els textos passen per t() (5 idiomes).
 "use strict";
-const VERSIO = "3.5.2";
+const VERSIO = "3.5.3";
 let R = null, ANS = [], D = 0, PLA = "A", VISTA = store.get("vista", "rutes"), LLISTA = [], estatOff = null, perfilAra = null, perfilFitxa = null;
 let tramDe = "pos", tramA = null, temaGuia = store.get("temaGuia", "aprop");
 const C = id => document.getElementById(id);
@@ -258,8 +258,8 @@ function pintaTram(A, S) {
   // taula des d'aquí fins al final
   const des = tramDe === "pos" ? (S.m ?? 0) : mDe, seg = W.filter(w => w.m > des + 25);
   if (seg.length) {
-    h += `<h3>${t("Des d'aquí")}</h3><div class="scroll"><table><tr><th>${t("Punt")}</th><th>km</th><th>+/− m</th><th>${t("Temps")}</th><th>${t("Arribada")}</th></tr>` +
-      seg.map(w => { const x = calc(des, w.m), a = base + x.min, tard = w.decisio && enRutaAra() && a > w.limit; return `<tr><td><span class="codi ${codiCls(w)}">${w.codi}</span> ${esc(w.nom)}</td><td>${fmtNum(x.dist / 1000, 1)}</td><td>+${Math.round(x.up)}/−${Math.round(x.dn)}</td><td>${fmtDur(x.min)}</td><td class="${tard ? "bad" : ""}"><b>${fmtHora(a)}</b>${w.decisio ? `<br><span class="xs warn">${t("límit")} ${fmtHora(w.limit)}</span>` : ""}</td></tr>`; }).join("") + `</table></div>`;
+    h += `<details class="plegDet" data-plegdet="desdAqui" ${store.get("plega_desdAqui", false) ? "" : "open"}><summary><h3>${t("Des d'aquí")}</h3></summary><div class="scroll"><table><tr><th>${t("Punt")}</th><th>km</th><th>+/− m</th><th>${t("Temps")}</th><th>${t("Arribada")}</th></tr>` +
+      seg.map(w => { const x = calc(des, w.m), a = base + x.min, tard = w.decisio && enRutaAra() && a > w.limit; return `<tr><td><span class="codi ${codiCls(w)}">${w.codi}</span> ${esc(w.nom)}</td><td>${fmtNum(x.dist / 1000, 1)}</td><td>+${Math.round(x.up)}/−${Math.round(x.dn)}</td><td>${fmtDur(x.min)}</td><td class="${tard ? "bad" : ""}"><b>${fmtHora(a)}</b>${w.decisio ? `<br><span class="xs warn">${t("límit")} ${fmtHora(w.limit)}</span>` : ""}</td></tr>`; }).join("") + `</table></div></details>`;
   }
   C("araTram").innerHTML = h;
   C("trDe").onchange = e => { tramDe = e.target.value; tramA = null; pintaAra(); };
@@ -855,6 +855,10 @@ function lliga() {
     else if (ds.llegeix) { const w = an().wpts.find(y => y.id === ds.llegeix); if (w) { const x = R.guia && R.guia.ia && R.guia.ia.lang === LANG && R.guia.ia.punts[w.codi]; parla((x ? [w.nom, x.explicar, x.veure, x.curiositat, x.pregunta] : [w.nom, w.explicar, w.pregunta]).filter(Boolean).join(". ")); } }
   });
   document.addEventListener("toggle", e => { if (e.target.matches && e.target.matches("[data-prepdet]")) store.set("prepObert", e.target.open); }, true);
+  document.addEventListener("toggle", e => { if (e.target.matches && e.target.matches("[data-plegdet]")) store.set("plega_" + e.target.dataset.plegdet, !e.target.open); }, true);
+  // targetes plegables d'«Ara» (perfil, punts del dia): es recorda com les deixes
+  $$(".card[data-plega]").forEach(c => { c.classList.toggle("plegat", !!store.get("plega_" + c.dataset.plega, false));
+    c.querySelector("h2").onclick = () => { const on = !c.classList.contains("plegat"); c.classList.toggle("plegat", on); store.set("plega_" + c.dataset.plega, on); if (!on) pintaAra(); }; });
   document.addEventListener("change", async e => {
     const x = e.target, ds = x.dataset;
     if (ds.prep) { const ck = store.get("prep_" + R.id, {}); ck[ds.prep] = x.checked; store.set("prep_" + R.id, ck); pintaAra(); }

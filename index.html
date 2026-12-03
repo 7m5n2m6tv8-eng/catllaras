@@ -131,6 +131,8 @@ details>summary{cursor:pointer;list-style:none}details>summary::-webkit-details-
 .full{position:fixed;inset:0;z-index:60;background:rgba(0,0,0,.4);display:none;align-items:flex-end;justify-content:center}
 .full.on{display:flex}
 .full>.fulla{background:var(--bg);width:100%;max-width:820px;max-height:calc(92vh - env(safe-area-inset-top));max-height:calc(100dvh - env(safe-area-inset-top) - 16px);border-radius:22px 22px 0 0;overflow:auto;padding:14px 16px calc(18px + env(safe-area-inset-bottom));box-shadow:0 -8px 30px rgba(0,0,0,.25)}
+.card[data-plega]>h2{cursor:pointer;user-select:none}.card[data-plega]>h2::after{content:"▾";font-size:16px;margin-left:6px;transition:transform .2s}.card[data-plega].plegat>h2::after{transform:rotate(-90deg)}.card[data-plega].plegat>h2{margin-bottom:0}.card[data-plega].plegat>:not(h2){display:none!important}
+.plegDet>summary{cursor:pointer;list-style:none;display:flex;align-items:center;gap:8px}.plegDet>summary::-webkit-details-marker{display:none}.plegDet>summary::after{content:"▾";font-size:16px;margin-left:auto;transition:transform .2s}.plegDet:not([open])>summary::after{transform:rotate(-90deg)}.plegDet>summary h3{margin:12px 0 6px}
 .prepDet>summary{cursor:pointer;list-style:none;display:flex;align-items:center;gap:8px;font-size:12px;font-weight:800;letter-spacing:.07em;text-transform:uppercase;color:var(--mut)}.prepDet>summary .dreta{margin-left:auto;text-transform:none;letter-spacing:0;font-weight:600}.prepDet>summary::-webkit-details-marker{display:none}.prepDet>summary::after{content:"▾";font-size:16px;color:var(--mut,#888);transition:transform .2s}.prepDet:not([open])>summary::after{transform:rotate(-90deg)}.prepDet[open]>summary{margin-bottom:8px}
 .fulla .tanca{float:right;position:sticky;top:0;z-index:5;min-width:44px;min-height:44px;background:var(--sf);box-shadow:0 2px 8px rgba(0,0,0,.15)}
 /* assistent */
@@ -278,8 +280,8 @@ a.trucar{display:flex;align-items:center;justify-content:center;gap:12px;backgro
       <p class="small mut" id="gpsEstat" style="margin:8px 0 0"></p>
     </div>
     <div class="card" id="araTram"></div>
-    <div class="card"><h2><span data-t="Perfil">Perfil</span> <span class="dreta small mut" id="araPerfilTxt"></span></h2><canvas class="perfil" id="araPerfil"></canvas></div>
-    <div class="card" id="araPunts"><h2><span data-t="Punts del dia">Punts del dia</span> <span class="dreta xs mut" data-t="«Hi som» si no hi ha GPS">…</span></h2><div id="araPuntsCos"></div></div>
+    <div class="card" data-plega="perfil"><h2><span data-t="Perfil">Perfil</span> <span class="dreta small mut" id="araPerfilTxt"></span></h2><canvas class="perfil" id="araPerfil"></canvas></div>
+    <div class="card" id="araPunts" data-plega="punts"><h2><span data-t="Punts del dia">Punts del dia</span> <span class="dreta xs mut" data-t="«Hi som» si no hi ha GPS">…</span></h2><div id="araPuntsCos"></div></div>
     <div class="card" id="araRec"></div>
   </div>
 </section>
