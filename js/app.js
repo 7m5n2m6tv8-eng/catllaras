@@ -369,8 +369,8 @@ function pintaFitxa() {
   const fonts = [t("Track: GPX importat"), t("Temps: MIDE (FEDME) × ritme del grup"), t("Sol: càlcul astronòmic NOAA"), t("Relleu: Terrarium (Mapzen/AWS)")];
   if (R.osm) fonts.push("© OpenStreetMap contributors"); if (R.guia) fonts.push(...R.guia.fonts); if (R.cob) fonts.push("OpenCelliD (CC BY-SA)"); if (meteo.dades(R.id)) fonts.push("Open-Meteo");
   const cm = fitxes.comercial(R), ln = L => esc((L || []).join("\n"));
-  h += `<div class="card"><h2>${t("Fitxes PDF")}</h2><div class="fila"><button class="btn ac" data-doc="client">${t("Fitxa client (PDF)")}</button><button class="btn ac" data-doc="guia">${t("Fitxa del guia (PDF)")}</button><button class="btn sm ghost" id="expClient">${t("Enviar la fitxa al client")}</button><button class="btn sm ghost" id="expWa">WhatsApp</button><button class="btn sm ghost" id="expImg">${t("Refer mapa i foto")}</button><label class="btn sm ghost">${t("Foto pròpia")}<input type="file" id="expFoto" accept="image/*" hidden></label></div>
-    <p class="xs mut">${R.docs ? t("Mapa, perfil i foto preparats el {0}: les fitxes es poden fer sense cobertura.", new Date(R.docs.ts).toLocaleString(LOCALE[LANG])) : t("Genera la ruta amb connexió per tenir el mapa i la foto a les fitxes.")} ${t("Al diàleg d'impressió, tria «Desar com a PDF».")}</p>
+  h += `<div class="card"><h2>${t("Fitxes PDF")}</h2><div class="fila"><button class="btn ac" data-doc="client">${t("Fitxa client (PDF)")}</button><button class="btn ac" data-doc="guia">${t("Fitxa del guia (PDF)")}</button><button class="btn sm ghost" data-imp="client">🖨 ${t("Imprimir client")}</button><button class="btn sm ghost" data-imp="guia">🖨 ${t("Imprimir guia")}</button><button class="btn sm ghost" id="expClient">${t("Enviar la fitxa al client")}</button><button class="btn sm ghost" id="expWa">WhatsApp</button><button class="btn sm ghost" id="expImg">${t("Refer mapa i foto")}</button><label class="btn sm ghost">${t("Foto pròpia")}<input type="file" id="expFoto" accept="image/*" hidden></label></div>
+    <p class="xs mut">${R.docs ? t("Mapa, perfil i foto preparats el {0}: les fitxes es poden fer sense cobertura.", new Date(R.docs.ts).toLocaleString(LOCALE[LANG])) : t("Genera la ruta amb connexió per tenir el mapa i la foto a les fitxes.")} ${t("El PDF es fa al mòbil i el pots enviar per WhatsApp o correu, o desar-lo. «Imprimir» obre el diàleg d'impressió del navegador.")}</p>
     <details><summary class="small" style="color:var(--blue);font-weight:700">${t("Dades comercials de la fitxa")}</summary>
       <div class="g3" style="margin-top:8px"><label class="camp">${t("Preu / persona (€)")}<input type="number" step="0.01" data-com="preu" value="${cm.preu || ""}"></label><label class="camp">IVA %<input type="number" data-com="iva" value="${cm.iva}"></label><label class="camp">${t("Grup màx.")}<input type="number" data-com="max" value="${cm.max}"></label></div>
       <div class="g2"><label class="camp">${t("Hora de trobada")}<input type="time" data-com="horaTrobada" value="${esc(cm.horaTrobada)}"></label><label class="camp">${t("Punt de trobada")}<input type="text" data-com="trobada" value="${esc(cm.trobada)}"></label></div>
@@ -433,6 +433,15 @@ async function importaPla(e) {
     const nb = (R.plans || []).filter(p => /^B/.test(p.codi)).length; R.plans = R.plans || [];
     R.plans.push({id: uid(), codi: esC ? "C" : "B" + (nb + 1), tipus: esC ? "C" : "B", nom: x.nom || f.name, dia: D, quan: "", pts: x.pts.map(q => [q[0], q[1], q[2]])}); await recalcula(); avis(t("Pla afegit")); }
   catch (er) { avis(er.message, "bad"); }
+}
+// fitxa del client o del guia en PDF: el fitxer es fa dins de l'app i es comparteix (WhatsApp, correu, Fitxers…) o es descarrega
+async function fitxaPdf(qui, bt) {
+  const txt = bt.innerHTML; bt.disabled = true; bt.textContent = t("Fent el PDF…");
+  try {
+    const html = qui === "client" ? fitxes.client(R, ANS) : fitxes.guia(R, ANS), blob = await fitxes.pdf(html);
+    await comparteixFitxer(`${nomArx(R.nom)} - ${qui === "client" ? t("fitxa client") : t("fitxa guia")}.pdf`, blob, "application/pdf");
+  } catch (e) { avis(t("No s'ha pogut fer el PDF ({0}). Prova «Imprimir».", e.message), "bad"); }
+  bt.disabled = false; bt.innerHTML = txt;
 }
 function exportaGpx() { comparteixFitxer(nomArx(R.nom) + ".gpx", textGpx(), "application/gpx+xml"); }
 function textGpx() {
@@ -618,7 +627,7 @@ function lliga() {
   C("btExemple").onclick = exemple;
   C("fCopia").onchange = async e => { const f = e.target.files[0]; if (!f) return; try { const r = JSON.parse(await f.text()); if (!r.dies) throw new Error(t("No és una còpia de Fita")); r.id = r.id || uid(); await db.desa(r); await carregaLlista(); await obre(r.id, "fitxa"); avis(t("Ruta restaurada")); } catch (er) { avis(er.message, "bad"); } };
   document.addEventListener("click", async e => {
-    const x = e.target.closest("[data-obre],[data-esborra],[data-copia],[data-dia],[data-pla],[data-hisom],[data-edita],[data-seguir],[data-treupla],[data-tanca],[data-ves],[data-genera],[data-capa],[data-estil],[data-tema],[data-llegeix],[data-llegeixtext],[data-doc]"); if (!x) return;
+    const x = e.target.closest("[data-obre],[data-esborra],[data-copia],[data-dia],[data-pla],[data-hisom],[data-edita],[data-seguir],[data-treupla],[data-tanca],[data-ves],[data-genera],[data-capa],[data-estil],[data-tema],[data-llegeix],[data-llegeixtext],[data-doc],[data-imp]"); if (!x) return;
     const ds = x.dataset;
     if (ds.obre) await obre(ds.obre, "ara");
     else if (ds.esborra) { if (confirm(t("Esborrar aquesta ruta del mòbil?"))) { await db.esborra(ds.esborra); if (R && R.id === ds.esborra) { R = null; ANS = []; store.del("rutaActiva"); mapa.setRuta(null, []); } await carregaLlista(); pintaTot(); } }
@@ -635,7 +644,8 @@ function lliga() {
     else if (ds.capa) { mapa.posaCapa(ds.capa); obreCapes(); }
     else if (ds.estil) { mapa.posaEstil(ds.estil); obreCapes(); }
     else if (ds.tema) { temaGuia = ds.tema; store.set("temaGuia", ds.tema); pintaGuia(); }
-    else if (ds.doc) { if (!R || !ANS[0]) return avis(t("La ruta no té cap dia calculat."), "bad"); const html = ds.doc === "client" ? fitxes.client(R, ANS) : fitxes.guia(R, ANS); fitxes.imprimeix(html); }
+    else if (ds.doc) { if (!R || !ANS[0]) return avis(t("La ruta no té cap dia calculat."), "bad"); fitxaPdf(ds.doc, x); }
+    else if (ds.imp) { if (!R || !ANS[0]) return avis(t("La ruta no té cap dia calculat."), "bad"); fitxes.imprimeix(ds.imp === "client" ? fitxes.client(R, ANS) : fitxes.guia(R, ANS)); }
     else if (ds.llegeixtext) { const fm = ds.llegeixtext.match(/^fil(\d)$/); if (fm) { const f = guia.fils(R.guia, an())[+fm[1]]; if (f) parla([f.intro, ...f.parades.map(p => `${p.codi}. ${p.titol}: ${p.text}`), f.tancament].join(" ")); return; } const rs = R.guia && R.guia.resums && R.guia.resums[ds.llegeixtext]; if (rs) parla(rs.replace(/•/g, "")); }
     else if (ds.llegeix) { const w = an().wpts.find(y => y.id === ds.llegeix); if (w) parla([w.nom, w.explicar, w.pregunta].filter(Boolean).join(". ")); }
   });

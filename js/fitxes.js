@@ -209,7 +209,25 @@ const fitxes = (() => {
       c.preu ? t("{0} per persona, IVA inclòs (grup de fins a {1} persones).", eur(c.preu), c.max) : "", c.puntualitat, c.guia ? `${t("Guia")}: ${c.guia}${c.tel ? " · " + c.tel : ""}` : ""].filter(Boolean).join("\n");
   }
   // ---------- impressió (PDF) i compartir ----------
-  function imprimeix(html) { const el = $("#imprimir"); el.innerHTML = `<style>${CSS}</style>` + html; setTimeout(() => window.print(), 300); }
+  // dins de l'app, els estils de la fitxa només afecten la fitxa (no el cos de l'app)
+  const CSS_APP = () => CSS.replace("*{box-sizing:border-box}", ".fpdf,.fpdf *{box-sizing:border-box}").replace("body{", ".fpdf{");
+  function imprimeix(html) { const el = $("#imprimir"); el.innerHTML = `<style>${CSS_APP()}</style><div class="fpdf">${html}</div>`; window.print(); }
+  // PDF fet dins de l'app (html2pdf.js: html2canvas + jsPDF, desat amb l'app per funcionar sense cobertura).
+  // Funciona a tots els mòbils, també on «Imprimir» no fa res (iPhone amb l'app a la pantalla d'inici, Firefox d'Android…).
+  let carregant = null;
+  const carregaPdf = () => window.html2pdf ? Promise.resolve() : carregant || (carregant = new Promise((ok, ko) => {
+    const s = document.createElement("script"); s.src = "js/vendor/html2pdf.bundle.min.js"; s.onload = ok; s.onerror = () => { carregant = null; ko(new Error(t("No s'ha pogut carregar el generador de PDF. Obre l'app un cop amb connexió."))); }; document.head.appendChild(s); }));
+  async function pdf(html) {
+    await carregaPdf();
+    const box = document.createElement("div"); box.style.cssText = "position:fixed;left:-12000px;top:0;width:718px;background:#fff;color:#1c1917;z-index:-1";
+    box.innerHTML = `<style>${CSS_APP()}.fpdf .doc{max-width:none}</style><div class="fpdf">${html}</div>`; document.body.appendChild(box);
+    try {
+      await Promise.all([...box.querySelectorAll("img")].map(i => i.complete ? 0 : new Promise(r => { i.onload = i.onerror = r; })));
+      const h = box.scrollHeight, escala = Math.max(1, Math.min(2, Math.sqrt(14e6 / (718 * h)))); // els mòbils limiten la mida del llenç
+      return await html2pdf().set({margin: [10, 10, 12, 10], image: {type: "jpeg", quality: .9}, html2canvas: {scale: escala, useCORS: true, backgroundColor: "#ffffff", logging: false},
+        jsPDF: {unit: "mm", format: "a4", orientation: "portrait"}, pagebreak: {mode: ["css", "legacy"], avoid: ["tr", ".kpis", ".g3", "h2", "h3", "img", ".peu", ".cap"]}}).from(box.querySelector(".fpdf")).outputPdf("blob");
+    } finally { box.remove(); }
+  }
   const document_ = (titol, html) => `<!DOCTYPE html><html lang="${LANG}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(titol)}</title><style>${CSS}body{padding:10px}</style></head><body>${html}</body></html>`;
-  return {DEF, comercial, nivell, compara, prepara, client, guia: fitxaGuia, imprimeix, document: document_, fotoPropia, missatge};
+  return {DEF, comercial, nivell, compara, prepara, client, guia: fitxaGuia, imprimeix, pdf, document: document_, fotoPropia, missatge};
 })();

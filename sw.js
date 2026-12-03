@@ -1,9 +1,9 @@
 // Fita · funcionament sense cobertura.
 // APP: fitxers de l'app (canvieu VERSIO en publicar canvis). TESELLES: mapes desats; no s'esborren en actualitzar.
-const VERSIO = "fita-2.5.0";
+const VERSIO = "fita-2.5.1";
 const TESELLES = "fita-teselles-v1";
 const FITXERS = ["./", "./index.html", "./manifest.webmanifest", "./icon-180.png", "./icon-192.png", "./icon-512.png",
-  "./js/i18n.js", "./js/i18n-dict.js", "./js/util.js", "./js/dem.js", "./js/expert.js", "./js/guia.js", "./js/cobertura.js", "./js/costa.js", "./js/temps.js", "./js/fronts.js", "./js/editor.js", "./js/db.js", "./js/gpx.js", "./js/motor.js", "./js/osm.js", "./js/meteo.js", "./js/mapa.js", "./js/perfil.js", "./js/seguiment.js", "./js/ia.js", "./js/fitxes.js", "./js/app.js",
+  "./js/i18n.js", "./js/i18n-dict.js", "./js/util.js", "./js/dem.js", "./js/expert.js", "./js/guia.js", "./js/cobertura.js", "./js/costa.js", "./js/temps.js", "./js/fronts.js", "./js/editor.js", "./js/vendor/html2pdf.bundle.min.js", "./js/db.js", "./js/gpx.js", "./js/motor.js", "./js/osm.js", "./js/meteo.js", "./js/mapa.js", "./js/perfil.js", "./js/seguiment.js", "./js/ia.js", "./js/fitxes.js", "./js/app.js",
   "./gpx/Lillet_Catllaras_Plans_A_B_C.gpx"];
 const MAPES = ["geoserveis.icgc.cat", "www.ign.es", "tile.opentopomap.org", "data.geopf.fr", "wmts.geo.admin.ch", "mapsneu.wien.gv.at", "sgx.geodatenzentrum.de", "cache.kartverket.no"];
 self.addEventListener("install", e => e.waitUntil(caches.open(VERSIO).then(c => c.addAll(FITXERS.map(f => new Request(f, {cache: "reload"})))).then(() => self.skipWaiting())));

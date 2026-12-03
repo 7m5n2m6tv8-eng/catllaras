@@ -56,7 +56,7 @@ function sol(iso, lat, lon) {
 // ---------- Fitxers ----------
 function descarrega(nom, text, tipus = "application/octet-stream") {
   const b = new Blob([text], {type: tipus}), u = URL.createObjectURL(b), a = document.createElement("a");
-  a.href = u; a.download = nom; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 4000);
+  a.href = u; a.download = nom; a.rel = "noopener"; document.body.appendChild(a); a.click(); setTimeout(() => { a.remove(); URL.revokeObjectURL(u); }, 4000);
 }
 async function comparteixFitxer(nom, text, tipus) {
   try {
