@@ -70,7 +70,7 @@ function pintaLlista() {
     const s = r.resum || {}, act = R && R.id === r.id;
     return `<div class="ruta"><canvas class="mini" data-mini="${r.id}"></canvas><div class="esp"><b>${esc(r.nom)} ${act ? `<span class="chip ac">${t("activa")}</span>` : ""}</b>
       <div class="small mut">${r.dies.length > 1 ? t("{0} dies", r.dies.length) + " · " : ""}${dataLlarga(r.dies[0].data)}${s.dist ? " · " + fmtKm(s.dist) + " · +" + Math.round(s.up) + " m · " + fmtDur(s.marxa) : ""}</div>
-      <div class="fila" style="margin-top:6px"><button class="btn sm ${act ? "" : "ac"}" data-obre="${r.id}">${t(act ? "Oberta" : "Obrir")}</button><button class="btn sm ghost" data-copia="${r.id}">${t("Còpia")}</button><button class="btn sm ghost" data-esborra="${r.id}">${t("Esborrar")}</button></div></div></div>`;
+      <div class="fila" style="margin-top:6px"><button class="btn sm ${act ? "" : "ac"}" data-obre="${r.id}">${t(act ? "Oberta" : "Obrir")}</button><button class="btn sm ghost" data-envia="${r.id}">📤 ${t("Enviar")}</button><button class="btn sm ghost" data-copia="${r.id}">${t("Còpia")}</button><button class="btn sm ghost" data-esborra="${r.id}">${t("Esborrar")}</button></div></div></div>`;
   }).join("");
   $$("canvas[data-mini]", el).forEach(cv => miniatura(cv, LLISTA.find(x => x.id === cv.dataset.mini)));
 }
@@ -86,7 +86,7 @@ let pendents = null;
 async function llegeixFitxers(files) {
   const tracks = [], wpts = []; let nom = "";
   for (const f of files) {
-    try { const txt = await f.text(); if (!/<(gpx|kml)[\s>]/i.test(txt.slice(0, 3000))) throw new Error(t("no és un fitxer GPX o KML"));
+    try { const txt = await f.text(); if (/^\s*\{/.test(txt.slice(0, 50))) { await rebRuta(txt); return; } if (!/<(gpx|kml)[\s>]/i.test(txt.slice(0, 3000))) throw new Error(t("no és un fitxer GPX o KML"));
       const g = gpx.llegeix(txt, f.name); if (!nom) nom = g.nom; g.tracks.forEach(x => tracks.push({...x, fitxer: f.name, nom: x.nom || f.name.replace(/\.(gpx|kml|xml)$/i, "")})); wpts.push(...g.wpts); }
     catch (e) { avis(f.name + ": " + e.message, "bad"); }
   }
@@ -404,7 +404,7 @@ function pintaFitxa() {
       <p class="small" style="margin:6px 0 4px"><b>${t("O bé amb el teu xat (ChatGPT, Claude, Gemini, Grok):")}</b></p>
       <div class="fila"><button class="btn sm" id="extCopia">1 · ${t("Copiar la petició")}</button>${[["ChatGPT", "https://chatgpt.com/"], ["Claude", "https://claude.ai/new"], ["Gemini", "https://gemini.google.com/app"], ["Grok", "https://grok.com/"]].map(([n, u]) => `<a class="btn sm ghost" href="${u}" target="_blank" rel="noopener">${n} ↗</a>`).join("")}</div>
       <label class="camp" style="margin-top:8px">2 · ${t("Enganxa aquí la resposta de la IA")}<textarea id="extResp" placeholder="{ … }"></textarea></label><button class="btn sm ac" id="extAplica">3 · ${t("Aplicar a la fitxa")}</button></div>`;
-  h += `<div class="card"><h2>${t("Exportar")}</h2><div class="fila"><button class="btn sm" id="expGpx">${t("GPX (A + plans)")}</button><button class="btn sm" id="expJson">${t("Còpia de seguretat")}</button></div>
+  h += `<div class="card"><h2>${t("Exportar")}</h2><div class="fila"><button class="btn sm" id="expGpx">${t("GPX (A + plans)")}</button><button class="btn sm" id="expJson">${t("Còpia de seguretat")}</button><button class="btn sm" data-envia="${R.id}">📤 ${t("Enviar a un altre guia")}</button></div>
     <p class="xs mut" style="margin:10px 0 0">${t("Fonts")}: ${fonts.join(" · ")}. ${t("Els temps i els traçats proposats són estimacions: el guia els valida al terreny.")}</p></div>`;
   el.innerHTML = h;
   if (!perfilFitxa || perfilFitxa.cv !== C("fitxaPerfil")) { perfilFitxa = Perfil(C("fitxaPerfil"), m => mapa.marca(m)); perfilFitxa.cv = C("fitxaPerfil"); }
@@ -462,6 +462,22 @@ async function iaAuto(pf, msg, fes, repinta) {
     const n = await fes((fets, total, s) => { pr.style.width = Math.round(fets * 100 / Math.max(1, total)) + "%"; es.textContent = t("Redactant… {0} de {1} parts", fets, total) + (s ? " · " + t("torn del servei gratuït d'aquí a {0} s", s) : ""); });
     await desa(); repinta(); avis(msg(n) + (n.saltats ? " · " + t("{0} parts no han sortit: torna-ho a provar per completar-les", n.saltats) : ""));
   } catch (e) { bt.disabled = false; pb.style.display = "none"; es.textContent = e.message; avis(e.message, "bad"); }
+}
+// ---------- Enviar una ruta completa a un altre guia (fitxer .fita.json) i rebre-la ----------
+async function enviaRuta(id, ambComercial) {
+  const r = JSON.parse(JSON.stringify(await db.una(id))); if (!r) return;
+  if (!ambComercial) delete r.com; // preus, empresa i telèfon són teus: per defecte no s'envien
+  const fitxer = {fita: 1, enviat: new Date().toISOString(), ruta: r};
+  const ok = await comparteixFitxer(nomArx(r.nom) + ".fita.json", JSON.stringify(fitxer), "application/json");
+  avis(ok ? t("Ruta enviada") : t("Ruta desada com a fitxer: envia'l per WhatsApp o correu"));
+}
+async function rebRuta(text) {
+  let o; try { o = JSON.parse(text); } catch (e) { throw new Error(t("No és una còpia de Fita")); }
+  const r = o && o.ruta ? o.ruta : o; if (!r || !Array.isArray(r.dies) || !r.dies.length) throw new Error(t("No és una còpia de Fita"));
+  const ja = r.id && await db.una(r.id);
+  if (ja && !confirm(t("Ja tens aquesta ruta («{0}»). La vols substituir? (Cancel·la per afegir-la com a còpia)", ja.nom))) { r.id = uid(); r.nom += " (" + t("rebuda") + ")"; }
+  r.id = r.id || uid(); r.creat = r.creat || Date.now();
+  await db.desa(r); await carregaLlista(); await obre(r.id, "fitxa"); avis(t("Ruta «{0}» afegida amb els plans, la guia i les fitxes", r.nom));
 }
 // fitxa del client o del guia en PDF: el fitxer es fa dins de l'app i es comparteix (WhatsApp, correu, Fitxers…) o es descarrega
 async function fitxaPdf(qui, bt) {
@@ -688,12 +704,13 @@ function lliga() {
   const dr = C("drop"); ["dragover", "dragenter"].forEach(x => dr.addEventListener(x, e => { e.preventDefault(); dr.classList.add("sobre"); })); ["dragleave", "drop"].forEach(x => dr.addEventListener(x, () => dr.classList.remove("sobre")));
   dr.addEventListener("drop", e => { e.preventDefault(); if (e.dataTransfer.files.length) llegeixFitxers([...e.dataTransfer.files]); });
   C("btExemple").onclick = exemple;
-  C("fCopia").onchange = async e => { const f = e.target.files[0]; if (!f) return; try { const r = JSON.parse(await f.text()); if (!r.dies) throw new Error(t("No és una còpia de Fita")); r.id = r.id || uid(); await db.desa(r); await carregaLlista(); await obre(r.id, "fitxa"); avis(t("Ruta restaurada")); } catch (er) { avis(er.message, "bad"); } };
+  C("fCopia").onchange = async e => { const f = e.target.files[0]; e.target.value = ""; if (!f) return; try { await rebRuta(await f.text()); } catch (er) { avis(er.message, "bad"); } };
   document.addEventListener("click", async e => {
-    const x = e.target.closest("[data-obre],[data-esborra],[data-copia],[data-dia],[data-pla],[data-hisom],[data-edita],[data-seguir],[data-treupla],[data-tanca],[data-ves],[data-genera],[data-capa],[data-estil],[data-tema],[data-llegeix],[data-llegeixtext],[data-doc],[data-imp],[data-placentra],[data-plaveu]"); if (!x) return;
+    const x = e.target.closest("[data-obre],[data-esborra],[data-copia],[data-dia],[data-pla],[data-hisom],[data-edita],[data-seguir],[data-treupla],[data-tanca],[data-ves],[data-genera],[data-capa],[data-estil],[data-tema],[data-llegeix],[data-llegeixtext],[data-doc],[data-imp],[data-placentra],[data-plaveu],[data-envia]"); if (!x) return;
     const ds = x.dataset;
     if (ds.obre) await obre(ds.obre, "ara");
     else if (ds.esborra) { if (confirm(t("Esborrar aquesta ruta del mòbil?"))) { await db.esborra(ds.esborra); if (R && R.id === ds.esborra) { R = null; ANS = []; store.del("rutaActiva"); mapa.setRuta(null, []); } await carregaLlista(); pintaTot(); } }
+    else if (ds.envia) { const r = await db.una(ds.envia); await enviaRuta(ds.envia, r && r.com && confirm(t("Incloure també els teus preus, empresa i telèfon?"))); }
     else if (ds.copia) { const r = await db.una(ds.copia); r.id = uid(); r.nom += " (" + t("còpia") + ")"; r.creat = Date.now(); await db.desa(r); await carregaLlista(); pintaLlista(); }
     else if (ds.dia !== undefined) posaDia(+ds.dia);
     else if (ds.pla) posaPla(ds.pla);
