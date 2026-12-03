@@ -38,6 +38,8 @@ RULES: Use ONLY the data provided (route, state, weather, verified answer). If d
     if (p.tipus === "acces") return t("Sortida a {0}", p.desti && p.desti.nom ? p.desti.nom : t(p.desti && p.desti.tipus === "poble" ? "poble" : "carretera")) + (p.vies && p.vies.noms && p.vies.noms[0] ? " · " + p.vies.noms[0] : "");
     if (p.tipus === "tornada") return t("Tornar a l'inici des de {0}", p.desdeCodi);
     if (p.tipus === "refugi") return t("Refugi: {0}", p.desti && p.desti.nom ? p.desti.nom : t("refugi proper"));
+    if (p.tipus === "A+") return t("Ampliació a {0}", p.desti && p.desti.nom || "?") + (p.extraMin ? " (+" + fmtDur(p.extraMin) + ")" : "");
+    if (p.tipus === "C") return p.primerTram ? t("Pla C: primer tram fins a {0} i tornada", p.desti.codi + " " + p.desti.nom) : t("Pla C: {0}, anar i tornar per baix", p.desti && p.desti.nom || "?");
     return p.nom || p.codi;
   }
   function estatText(E) {
@@ -319,6 +321,18 @@ RULES: Use ONLY the data provided (route, state, weather, verified answer). If d
           if (pois.length) { ruta.osm = {pois, accessos: [], xarxa: [], protegits: [], serveis: [], ts: 0, lang: LANG, font: "Wikidata"}; pas(t("Llocs de Wikidata: {0} (cims, colls, refugis, fonts)", pois.length)); } } catch (e2) {}
       }
     } else pas(ruta.osm ? t("OpenStreetMap: dades desades") : t("Sense cobertura: OpenStreetMap més tard"), !!ruta.osm);
+    // 2b. si Overpass no ha donat camins (o molt pocs), es baixen de les teselles vectorials d'OpenFreeMap
+    if (on && (!ruta.osm || !ruta.osm.xarxa || ruta.osm.xarxa.length < 30)) {
+      try {
+        const P = ruta.dies.flatMap(d => d.pts); let s = 90, n = -90, w = 180, e = -180; for (const p of P) { s = Math.min(s, p[0]); n = Math.max(n, p[0]); w = Math.min(w, p[1]); e = Math.max(e, p[1]); }
+        const m = .02, bb = {s: s - m, n: n + m, w: w - m * 1.35, e: e + m * 1.35};
+        const r = await ofm.camins(bb, (a, b) => sub(t("Camins d'OpenFreeMap: {0}/{1} teselles", a, b)));
+        const o = ruta.osm || {pois: [], accessos: [], xarxa: [], protegits: [], serveis: [], senders: [], lang: LANG};
+        const vistos = new Set(o.pois.map(q => q.cat + (q.nom || "") + q.lat.toFixed(3)));
+        ruta.osm = {...o, xarxa: r.xarxa, accessos: [...(o.accessos || []), ...r.accessos], pois: [...o.pois, ...r.pois.filter(q => !vistos.has(q.cat + (q.nom || "") + q.lat.toFixed(3)))], ts: o.ts || Date.now(), lang: LANG, font: "© OpenStreetMap contributors (ODbL) · OpenFreeMap"};
+        pas(t("Camins d'OpenStreetMap (via OpenFreeMap): {0} trams, {1} llocs", r.xarxa.length, r.pois.length));
+      } catch (e) { pas(t("No s'han pogut baixar els camins: els plans B es faran amb el mètode simple"), false); }
+    }
     // 3. punts
     for (const d of ruta.dies) {
       const kms = (motor.prepara(d.pts).pts.slice(-1)[0] || [0, 0, 0, 0])[3] / 1000, propis = d.wpts.filter(w => w.tipus === "gpx" || w.tipus === "user").length;
@@ -338,6 +352,14 @@ RULES: Use ONLY the data provided (route, state, weather, verified answer). If d
       ruta.plansAuto.push(...(pl || motor.plansB(an, ruta.osm || {}, d)));
     }
     ans = analitzaFn(ruta); pas(t("Plans B: {0} (traçats pels camins, amb el relleu i els criteris de guia)", ruta.plansAuto.length));
+    // 5b. plans A+ (ampliacions que caben a l'horari) i pla C (alternativa baixa i curta per a mal temps), si no se n'han importat
+    ruta.plansExtra = [];
+    for (const [d, an] of ans.entries()) {
+      if (!an) continue; const imp = (ruta.plans || []).filter(p => p.dia === d);
+      if (!imp.some(p => p.tipus === "A+")) try { sub(t("Buscant ampliacions (pla A+)…")); ruta.plansExtra.push(...await expert.plansAplus(an, ruta.osm, ruta.ritme, d)); } catch (e) {}
+      if (!imp.some(p => p.tipus === "C") && d === 0) try { sub(t("Buscant una alternativa de mal temps (pla C)…")); const c = await expert.plaC(an, ruta.osm, ruta.ritme, d); if (c) ruta.plansExtra.push(c); } catch (e) {}
+    }
+    ans = analitzaFn(ruta); pas(t("Plans A+: {0} · pla C: {1}", ruta.plansExtra.filter(p => p.tipus === "A+").length, ruta.plansExtra.some(p => p.tipus === "C") ? t("sí") : t("no")));
     // 6. MIDE i orientació
     for (const [d, an] of ans.entries()) { if (!an) continue; try { ruta.dies[d].mide = expert.mide(an, ruta.osm, ruta.dies[d].data); ruta.dies[d].vessants = await expert.vessants(an); } catch (e) {} }
     pas(t("MIDE estimat i orientació dels trams (solell / obaga)"));
@@ -504,6 +526,77 @@ ${JSON.stringify(esquema)}`;
     const saltats = await perTrossos(trossos, prog);
     return {punts: aplicaExtern(ruta, ans, JSON.stringify(out)), saltats};
   }
+  // ---------- Plans B, A+ i C proposats per una IA (la IA tria el destí; Fita traça el camí real per la xarxa d'OSM) ----------
+  function llocsPlans(ruta, ans) {
+    const an = ans[0], W = ans.flatMap(a => a ? a.wpts : []);
+    return (ruta.osm && ruta.osm.pois || []).filter(q => q.nom && ["cim", "coll", "refugi", "font", "mirador", "poble", "salt", "llac", "historia", "arqueo", "cova"].includes(q.cat))
+      .map(q => { let b = null, bd = 1e9; for (const w of W) { const d = hav(w.lat, w.lon, q.lat, q.lon); if (d < bd) { bd = d; b = w; } } return {q, b, bd}; })
+      .filter(o => o.bd < 4000).sort((a, b) => a.bd - b.bd).slice(0, 60)
+      .map((o, i) => ({id: i + 1, nom: o.q.nom, tipus: o.q.cat, alcada: o.q.ele != null ? Math.round(o.q.ele) : undefined, prop_de: o.b.codi, distancia_m: Math.round(o.bd), _q: o.q}));
+  }
+  function promptPlans(ruta, ans) {
+    const L = llocsPlans(ruta, ans), dades = {ruta: ruta.nom, data: ruta.dies[0] && ruta.dies[0].data,
+      dies: ans.map((an, d) => an ? {dia: d + 1, sortida: fmtHora(an.sortida), arribada: fmtHora(an.arribada), hora_objectiu: fmtHora(an.objectiu), punt_mes_alt: an.max != null ? Math.round(an.max) : undefined,
+        punts: an.wpts.map(w => ({codi: w.codi, nom: w.nom, km: +(w.m / 1000).toFixed(1), alcada: w.ele != null ? Math.round(w.ele) : undefined, hora: fmtHora(w.t), decisio: w.decisio ? fmtHora(w.limit) : undefined}))} : null).filter(Boolean),
+      plans_actuals: (ruta.plansCalc || []).map(p => ({codi: p.codi, nom: p.nom, desde: p.desdeCodi})), llocs: L.map(({_q, ...x}) => x)};
+    return `You are an experienced mountain guide planning the alternatives of a guided hike. Write every "motiu" in ${NOM_LANG[LANG]} (even if place names are in another language).
+Choose destinations ONLY from "llocs" (by "id"); the app will trace the real path along OpenStreetMap trails, so do not describe paths.
+- "B" = escape/shortcut from a decision point (a point with "decisio"): to a village/road access, a refuge or back towards the start. 1–3 plans, each from a different point.
+- "A+" = optional extension (out and back) to an interesting place (peak, viewpoint, waterfall, lake…) near the route, only if it fits before "hora_objectiu". 0–2 plans.
+- "C" = bad-weather alternative for the whole day: low, short and sheltered, starting at the start point (P0). 1 plan.
+For each plan give "motiu" (one sentence: why it is a good choice for a guide).
+ROUTE: ${JSON.stringify(dades)}
+ANSWER ONLY with one JSON object, no text before or after: ${JSON.stringify({plans: [{tipus: "B", desde: "P3", desti: 12, motiu: "..."}, {tipus: "A+", desde: "P4", desti: 5, motiu: "..."}, {tipus: "C", desde: "P0", desti: 20, motiu: "..."}]})}`;
+  }
+  // traça les propostes per la xarxa de camins i les afegeix com a plans de la ruta
+  async function aplicaPlans(ruta, ans, o, onPas) {
+    if (!o || !Array.isArray(o.plans)) throw new Error(t("La resposta no és un JSON vàlid: torna-la a demanar."));
+    if (!ruta.osm || !ruta.osm.xarxa || !ruta.osm.xarxa.length) throw new Error(t("Primer cal baixar els camins: toca «Regenerar els plans automàtics» amb connexió."));
+    const L = llocsPlans(ruta, ans), G = expert.graf(ruta.osm.xarxa), f = ruta.ritme.factor || 1.2, fets = [], fallits = [];
+    ruta.plans = ruta.plans || [];
+    for (const pr of o.plans.slice(0, 6)) {
+      const tipus = ["B", "A+", "C"].includes(pr.tipus) ? pr.tipus : null, lloc = L.find(x => x.id === +pr.desti);
+      const d = Math.max(0, ans.findIndex(a => a && a.wpts.some(w => w.codi === pr.desde))), an = ans[d]; if (!tipus || !lloc || !an) { fallits.push(pr.desti); continue; }
+      const w = tipus === "C" ? an.wpts[0] : an.wpts.find(x => x.codi === pr.desde) || an.wpts[0];
+      onPas && onPas(t("Traçant {0} cap a {1}…", tipus, lloc.nom));
+      const src = G.proper(w.lat, w.lon, 150), dst = G.proper(lloc._q.lat, lloc._q.lon, 200); if (src < 0 || dst < 0) { fallits.push(lloc.nom); continue; }
+      const D = expert.dijkstraDe(G, src, 15000); if (!isFinite(D.dist[dst])) { fallits.push(lloc.nom); continue; }
+      const pts = []; for (let u = dst; u !== -1; u = D.prev[u]) pts.push(G.N[u]); pts.reverse(); if (pts.length < 2) { fallits.push(lloc.nom); continue; }
+      const P = await expert.perfil(pts), anada = P.pts.map(p => [+p[0].toFixed(6), +p[1].toFixed(6), p[2] == null ? null : Math.round(p[2])]);
+      const tot = tipus === "B" ? anada : [...anada, ...anada.slice(0, -1).reverse()];
+      const n = ruta.plans.filter(p => p.tipus === tipus).length, nb = ruta.plans.filter(p => /^B/.test(p.codi)).length;
+      const codi = tipus === "B" ? "B" + (nb + 1) : tipus + (n ? n + 1 : "");
+      const nom = tipus === "B" ? t("{0} → {1}", w.codi, lloc.nom) : tipus === "A+" ? t("Ampliació a {0}", lloc.nom) : t("Pla C: {0}, anar i tornar per baix", lloc.nom);
+      // el pla de la IA substitueix el pla automàtic que anava al mateix lloc
+      const mateix = p => p.desti && (p.desti.nom === lloc.nom || p.desti.lat != null && hav(p.desti.lat, p.desti.lon, lloc._q.lat, lloc._q.lon) < 300);
+      if (tipus === "C") ruta.plansExtra = (ruta.plansExtra || []).filter(p => p.tipus !== "C");
+      else if (tipus === "A+") ruta.plansExtra = (ruta.plansExtra || []).filter(p => !(p.tipus === "A+" && mateix(p)));
+      else ruta.plansAuto = (ruta.plansAuto || []).filter(p => !mateix(p));
+      ruta.plans.push({id: uid(), codi, tipus, nom, dia: d, quan: "", ia: true, nota: String(pr.motiu || "").slice(0, 400), desti: {nom: lloc.nom, cat: lloc.tipus, lat: lloc._q.lat, lon: lloc._q.lon}, pts: tot});
+      fets.push(codi + " " + lloc.nom);
+    }
+    return {fets, fallits};
+  }
+  async function plansIA(ruta, ans, onPas) { onPas && onPas(t("La IA està triant els destins…")); const r = await demanaJSON(promptPlans(ruta, ans), s => onPas && onPas(t("torn del servei gratuït d'aquí a {0} s", s))); if (r.tallat) throw new Error(t("La IA gratuïta no respon. Torna-ho a provar d'aquí a una estona o fes servir el xat.")); return aplicaPlans(ruta, ans, r.o, onPas); }
+  function aplicaPlansText(ruta, ans, text, onPas) { const i = text.indexOf("{"), j = text.lastIndexOf("}"); if (i < 0 || j < i) throw new Error(t("No hi ha cap JSON a la resposta.")); let o; try { o = JSON.parse(text.slice(i, j + 1)); } catch (e) { throw new Error(t("La resposta no és un JSON vàlid: torna-la a demanar.")); } return aplicaPlans(ruta, ans, o, onPas); }
+  // tornar a calcular els plans automàtics (B, A+ i C) d'una ruta ja creada; baixa els camins si no n'hi ha
+  async function regeneraPlans(ruta, analitzaFn, onPas) {
+    if ((!ruta.osm || !ruta.osm.xarxa || ruta.osm.xarxa.length < 30) && navigator.onLine) {
+      let r = null; try { onPas(t("Consultant OpenStreetMap…")); const o = await osm.enriqueix(ruta.dies.flatMap(d => d.pts), LANG); if (o.xarxa.length >= 30) ruta.osm = o; } catch (e) {}
+      if (!ruta.osm || !ruta.osm.xarxa || ruta.osm.xarxa.length < 30) {
+        const P = ruta.dies.flatMap(d => d.pts); let s = 90, n = -90, w = 180, e = -180; for (const p of P) { s = Math.min(s, p[0]); n = Math.max(n, p[0]); w = Math.min(w, p[1]); e = Math.max(e, p[1]); }
+        r = await ofm.camins({s: s - .02, n: n + .02, w: w - .027, e: e + .027}, (a, b) => onPas(t("Camins d'OpenFreeMap: {0}/{1} teselles", a, b)));
+        const o = ruta.osm || {pois: [], accessos: [], xarxa: [], protegits: [], serveis: [], senders: [], lang: LANG}; ruta.osm = {...o, xarxa: r.xarxa, accessos: [...(o.accessos || []), ...r.accessos], pois: [...o.pois, ...r.pois], ts: o.ts || Date.now(), lang: LANG};
+      }
+    }
+    let ans = analitzaFn(ruta); ruta.plansAuto = []; ruta.plansExtra = [];
+    for (const [d, an] of ans.entries()) { if (!an) continue; onPas(t("Traçant plans B pels camins (dia {0})…", d + 1)); let pl = null; try { pl = await expert.plansB(an, ruta.osm, ruta.ritme, d); } catch (e) {} ruta.plansAuto.push(...(pl || motor.plansB(an, ruta.osm || {}, d))); }
+    ans = analitzaFn(ruta);
+    for (const [d, an] of ans.entries()) { if (!an) continue; const imp = (ruta.plans || []).filter(p => p.dia === d);
+      if (!imp.some(p => p.tipus === "A+")) { onPas(t("Buscant ampliacions (pla A+)…")); try { ruta.plansExtra.push(...await expert.plansAplus(an, ruta.osm, ruta.ritme, d)); } catch (e) {} }
+      if (d === 0 && !imp.some(p => p.tipus === "C")) { onPas(t("Buscant una alternativa de mal temps (pla C)…")); try { const c = await expert.plaC(an, ruta.osm, ruta.ritme, d); if (c) ruta.plansExtra.push(c); } catch (e) {} } }
+    return {b: ruta.plansAuto.length, a: ruta.plansExtra.filter(p => p.tipus === "A+").length, c: ruta.plansExtra.some(p => p.tipus === "C")};
+  }
   function promptExtern(ruta, ans) {
     const dades = {ruta: ruta.nom, estat: ans.map((an, d) => an ? estatText({ruta, an, d, fase: {txt: ""}, ara: 0}) : "").filter(Boolean), espais: (ruta.osm && ruta.osm.protegits || []).map(p => p.nom), senders: ruta.guia && ruta.guia.resums ? ruta.guia.resums.senders || "" : "", codis: ans.flatMap(a => a ? a.wpts.map(w => w.codi + " " + w.nom) : [])};
     return `${CONEIXEMENT()}\n\nTASK: You are helping prepare the professional route sheet for this hike. Research what you know about the area (history, legends, archaeology, palaeontology, geology, flora, fauna, protected-area rules, access, risks) and write the texts in ${NOM_LANG[LANG]}. Do NOT change any figure (distances, times, cut-offs). If you are not sure of a fact, leave it out.\n\nROUTE DATA:\n${JSON.stringify(dades)}\n\nANSWER ONLY with one JSON object (no text before or after) with exactly these keys: ${JSON.stringify(ESQUEMA)}\n- "punts": one entry for EVERY point code listed in "codis", with "explicar" (2–4 sentences to tell the group), "pregunta" for the group and "seguretat" (empty if none).`;
@@ -521,7 +614,7 @@ ${JSON.stringify(esquema)}`;
     return j2.punts.length;
   }
   return {
-    promptExtern, aplicaExtern, promptGuia, aplicaGuia, guiaAuto, fitxaAuto,
+    promptExtern, aplicaExtern, promptGuia, aplicaGuia, guiaAuto, fitxaAuto, promptPlans, plansIA, aplicaPlansText, regeneraPlans,
     local, pregunta, generaFitxa, estatText, md, nomPla, paisDe, EMERG,
     font(fn) { fonts = fn; }, cfg: () => ({...cfg}), posaCfg(c) { cfg = {...cfg, ...c}; store.set("ia", cfg); sessioDisp = null; },
     dispDisponible, carregaLLM, llmCarregat: () => !!llm, oblida() { historial = []; },

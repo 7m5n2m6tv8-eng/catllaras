@@ -59,7 +59,7 @@ const editor = (() => {
     tanca(); await recalcula(); avis(t("Pla {0} desat: {1}", codi, fmtKm(km(pts))));
   }
   function init() {
-    C("mDibuixa").onclick = () => { if (E) return tanca(); const el = C("edTria"); el.style.display = el.style.display === "flex" ? "none" : "flex"; };
+    window.triaDibuix = () => { if (E) return tanca(); const el = C("edTria"); el.style.display = el.style.display === "flex" ? "none" : "flex"; };
     C("edTria").onclick = e => { const b = e.target.closest("[data-edtipus]"); if (!b) return; C("edTria").style.display = "none"; obre(b.dataset.edtipus); };
     C("edDesfer").onclick = () => { if (E && E.segs.length) { E.segs.pop(); pinta(); } };
     C("edCami").onclick = () => { if (E) { E.cami = !E.cami; pinta(); } };

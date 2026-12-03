@@ -27,6 +27,13 @@ const expert = (() => {
       for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) for (const i of cel.get((bx + a) + ":" + (by + b)) || []) { const d = hav(lat, lon, N[i][0], N[i][1]); if (d < bd) { bd = d; best = i; } }
       return best;
     }
+    // extrems solts (camins tallats per les teselles o mal dibuixats): s'uneixen amb el node més proper a menys de 12 m
+    const grau1 = N.map((_, i) => i).filter(i => adj[i].length === 1);
+    for (const i of grau1) {
+      const [la, lo] = N[i], bx = Math.floor(la / .0018), by = Math.floor(lo / .0024), vei = adj[i][0][0]; let b = -1, bd = 12;
+      for (let a = -1; a <= 1; a++) for (let c = -1; c <= 1; c++) for (const j of cel.get((bx + a) + ":" + (by + c)) || []) { if (j === i || j === vei || adj[i].some(e => e[0] === j)) continue; const d = hav(la, lo, N[j][0], N[j][1]); if (d < bd) { bd = d; b = j; } }
+      if (b >= 0) { const w = adj[i][0][3], d = Math.max(.5, bd); adj[i].push([b, d, d, w]); adj[b].push([i, d, d, w]); }
+    }
     return {N, adj, proper};
   }
   // Dijkstra amb monticle binari
@@ -112,6 +119,66 @@ const expert = (() => {
     return out.sort((a, b) => b.guany - a.guany).slice(0, CRIT.maxPlans).sort((a, b) => W.findIndex(w => w.id === a.desde) - W.findIndex(w => w.id === b.desde));
   }
 
+  // ---------- Pla A+: ampliacions opcionals (anar i tornar a un cim, mirador, salt d'aigua, llac o refugi proper) ----------
+  // Criteris: fora del pla A (> 150 m), afegeix 20–150 min, cap camí de més del 60 %, i cap a l'hora objectiu amb 15 min de marge.
+  const INTERES = {cim: 3, mirador: 2.5, salt: 2.5, llac: 2.5, cova: 2, historia: 1.5, arqueo: 2, refugi: 1.5, coll: 1};
+  async function plansAplus(an, osmD, ritme, diaIdx) {
+    if (!osmD || !osmD.xarxa || !osmD.xarxa.length) return [];
+    const G = graf(osmD.xarxa), f = ritme.factor || 1.2, par = 1 + (ritme.paradaH ?? 10) / 60, fi = an.wpts[an.wpts.length - 1], marge = an.objectiu - fi.t - 15;
+    if (marge < 25) return []; // no hi ha temps per a cap ampliació
+    const cands = (osmD.pois || []).filter(q => INTERES[q.cat] && q.nom).map(q => ({q, pr: motor.projecta(an.pts, q.lat, q.lon)})).filter(o => o.pr.dist > 150 && o.pr.dist < 2500);
+    const out = [];
+    for (const {q, pr} of cands.sort((a, b) => a.pr.dist - b.pr.dist).slice(0, 25)) {
+      const i0 = motor.idxDe(an.pts, pr.m), p0 = an.pts[i0], src = G.proper(p0[0], p0[1], 120), dst = G.proper(q.lat, q.lon, 150); if (src < 0 || dst < 0) continue;
+      const D = dijkstra(G, src, null, 6000); if (!isFinite(D.dist[dst])) continue;
+      const c = cami(D, G, dst); if (c.pts.length < 2) continue;
+      const P = await perfil(c.pts); if (P.pendMax > CRIT.pendMax || P.dist < 200) continue;
+      const extra = (motor.mide(P.dist, P.up, P.dn, f) + motor.mide(P.dist, P.dn, P.up, f)) * par + 10;
+      if (extra < 20 || extra > Math.min(150, marge)) continue;
+      const w = an.wpts.filter(x => x.m <= pr.m).pop() || an.wpts[0], cimAlt = q.cat === "cim" && q.ele && an.max != null && q.ele > an.max;
+      const valor = (INTERES[q.cat] + (cimAlt ? 1.5 : 0)) / Math.sqrt(extra / 60);
+      const anada = P.pts.map(p => [+p[0].toFixed(6), +p[1].toFixed(6), p[2] == null ? null : Math.round(p[2])]);
+      out.push({tipus: "A+", dia: diaIdx, auto: true, desti: {nom: q.nom, cat: q.cat, lat: q.lat, lon: q.lon, ele: q.ele}, desdeCodi: w.codi, extraMin: Math.round(extra), valor,
+        pts: [...anada, ...anada.slice(0, -1).reverse()]});
+    }
+    out.sort((a, b) => b.valor - a.valor);
+    const tria = []; for (const p of out) { if (tria.length >= 2) break; if (tria.some(x => hav(x.desti.lat, x.desti.lon, p.desti.lat, p.desti.lon) < 800)) continue; tria.push(p); }
+    return tria;
+  }
+  // ---------- Pla C: alternativa de mal temps des de la sortida (més baixa, més curta i per sota del tram exposat) ----------
+  async function plaC(an, osmD, ritme, diaIdx) {
+    const f = ritme.factor || 1.2, par = 1 + (ritme.paradaH ?? 10) / 60, z0 = an.pts[0][2] ?? 0, sostre = Math.min(z0 + 300, (an.max ?? z0 + 600) - 150), tA = an.marxa * par;
+    const objectiu = Math.max(90, Math.min(240, tA * .55));
+    if (osmD && osmD.xarxa && osmD.xarxa.length) {
+      const G = graf(osmD.xarxa), src = G.proper(an.pts[0][0], an.pts[0][1], 150);
+      if (src >= 0) {
+        const D = dijkstra(G, src, null, 9000), cands = [];
+        for (const q of (osmD.pois || []).filter(q => q.nom && ["refugi", "font", "mirador", "salt", "llac", "historia", "arqueo", "cova", "poble", "arbre", "cim", "coll"].includes(q.cat))) {
+          if (q.ele != null && q.ele > sostre) continue;
+          const dst = G.proper(q.lat, q.lon, 150); if (dst < 0 || dst === src || !isFinite(D.dist[dst])) continue;
+          const c = cami(D, G, dst); if (c.pts.length < 2) continue;
+          cands.push({q, c, d0: D.dist[dst]});
+        }
+        const triats = [];
+        for (const o of cands.sort((a, b) => Math.abs(a.d0 - 4000) - Math.abs(b.d0 - 4000)).slice(0, 12)) {
+          const P = await perfil(o.c.pts), alt = Math.max(...P.pts.map(p => p[2] ?? -1e9));
+          if (P.pendMax > 40 || alt > sostre || P.dist < 800) continue;
+          const t = (motor.mide(P.dist, P.up, P.dn, f) + motor.mide(P.dist, P.dn, P.up, f)) * par;
+          if (t < 60 || t > Math.min(300, tA * .85)) continue;
+          triats.push({o, P, t, valor: (INTERES[o.q.cat] || 1) - Math.abs(t - objectiu) / 60});
+        }
+        triats.sort((a, b) => b.valor - a.valor);
+        if (triats[0]) { const {o, P, t} = triats[0], anada = P.pts.map(p => [+p[0].toFixed(6), +p[1].toFixed(6), p[2] == null ? null : Math.round(p[2])]);
+          return {tipus: "C", dia: diaIdx, auto: true, desti: {nom: o.q.nom, cat: o.q.cat, lat: o.q.lat, lon: o.q.lon}, minuts: Math.round(t), sostre: Math.round(Math.max(...anada.map(p => p[2] ?? -1e9))), pts: [...anada, ...anada.slice(0, -1).reverse()]}; }
+      }
+    }
+    // sense camins o sense destí: el primer tram del pla A (fins que puja massa o a ~45 % del temps) i tornada
+    let k = 0; const lim = an.sortida + objectiu / 2 / par;
+    for (const w of an.wpts) { if ((w.ele ?? z0) > sostre || w.t > lim) break; k = an.wpts.indexOf(w); }
+    const w = an.wpts[k]; if (!w || w.m < 1000) return null;
+    const i1 = motor.idxDe(an.pts, w.m), anada = an.pts.slice(0, i1 + 1).map(p => [p[0], p[1], p[2]]);
+    return {tipus: "C", dia: diaIdx, auto: true, desti: {nom: w.nom, codi: w.codi, lat: w.lat, lon: w.lon}, primerTram: true, pts: [...anada, ...anada.slice(0, -1).reverse()]};
+  }
   // ---------- MIDE estimat ----------
   function mide(an, osmD, iso) {
     const mes = +(iso || isoAvui()).split("-")[1], hivern = [11, 12, 1, 2, 3].includes(mes);
@@ -152,5 +219,5 @@ const expert = (() => {
     }
     return out;
   }
-  return {CRIT, plansB, mide, vessants, perfil, graf, dijkstraDe: (G, src, max = 40000) => dijkstra(G, src, null, max)};
+  return {CRIT, plansB, plansAplus, plaC, mide, vessants, perfil, graf, dijkstraDe: (G, src, max = 40000) => dijkstra(G, src, null, max)};
 })();

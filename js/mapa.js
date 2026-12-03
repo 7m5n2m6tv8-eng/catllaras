@@ -25,7 +25,8 @@ const mapa = (() => {
   const lonOf = (x, z) => x / (256 * 2 ** z) * 360 - 180;
   const latOf = (y, z) => { const n = Math.PI - 2 * Math.PI * y / (256 * 2 ** z); return 180 / Math.PI * Math.atan(Math.sinh(n)); };
   // rotació: rot = graus que gira el mapa en sentit horari (0 = nord amunt). mode: nord | rumb (el rumb amunt) | lliure (girat a mà)
-  let radar = null, opac = store.get("opacMapa", 1), toc = null, edicio = null;
+  let radar = null, opac = store.get("opacMapa", 1), toc = null, edicio = null, amagats = new Set(store.get("plansAmagats", [])), destacat = null;
+  const colPla = p => p.tipus === "C" ? "#1f6fd1" : p.tipus === "A+" ? "#2e7d32" : "#e67e22";
   let rot = 0, cr = 1, sr = 0, mode = store.get("mapMode", "nord"), hdg = null, cob = null, cobCat = store.get("cobCat", false), llocs = null;
   const nrm = a => ((a % 360) + 540) % 360 - 180;
   function setRot(r) { rot = nrm(r); cr = Math.cos(rot * RAD); sr = Math.sin(rot * RAD); const b = $("#mNord"); if (b) b.querySelector("svg").style.transform = `rotate(${rot}deg)`; }
@@ -49,7 +50,7 @@ const mapa = (() => {
     ctx.fillStyle = "#e9e6dc"; ctx.fillRect(0, 0, W, H);
     ctx.save(); ctx.translate(W / 2, H / 2); ctx.rotate(rot * RAD); ctx.translate(-W / 2, -H / 2);
     pintaTeselles(); if (cobCat) pintaTeselles("cat112"); if (radar) pintaTeselles("radar"); ctx.restore();
-    pintaCob(); pintaRuta(); pintaEdicio(); pintaRastre(); pintaGps(); pintaMarca(); pintaEscala();
+    pintaCob(); pintaRuta(); etiquetes.forEach(f => f()); pintaEdicio(); pintaRastre(); pintaGps(); pintaMarca(); pintaEscala();
   }
   function tile(c, z, x, y) {
     const k = c + "/" + z + "/" + x + "/" + y; let t = tiles.get(k);
@@ -82,14 +83,19 @@ const mapa = (() => {
     if (halo) { ctx.setLineDash([]); ctx.strokeStyle = "rgba(255,255,255,.85)"; ctx.lineWidth = w + 4; ctx.stroke(); }
     ctx.setLineDash(dash); ctx.strokeStyle = col; ctx.lineWidth = w; ctx.stroke(); ctx.setLineDash([]);
   }
+  let etiquetes = [];
   function pintaRuta() {
+    etiquetes = [];
     if (!R) return;
     ANS.forEach((an, d) => { if (d !== diaAct && an) linia(an.pts, COL_DIA[d % 4], 3, [], true); });
     // plans B: discontinu taronja; el que se segueix, més gruixut
     for (const p of R.plansCalc || []) {
-      if (p.dia !== diaAct) continue;
-      const act = plaAct && plaAct === p.codi, pts = p.pts || p.linia;
-      linia(pts, p.tipus === "C" || p.tipus === "A+" ? "#2e7d32" : "#e67e22", act ? 5 : 3, p.pts && !p.linia ? (p.tipus === "C" ? [10, 4, 2, 4] : p.tipus === "A+" ? [2, 7] : [10, 6]) : [3, 6], true);
+      if (p.dia !== diaAct || amagats.has(p.codi)) continue;
+      const act = plaAct && plaAct === p.codi || destacat === p.codi, pts = p.pts || p.linia;
+      linia(pts, colPla(p), act ? 6 : 3, p.pts && !p.linia ? (p.tipus === "C" ? [10, 4, 2, 4] : p.tipus === "A+" ? [2, 7] : [10, 6]) : [3, 6], true);
+      // etiqueta amb el codi al mig del pla
+      if (pts && pts.length > 1 && Z >= 11) etiquetes.push(() => { const q = pts[Math.floor(pts.length / (p.tipus === "A+" || p.tipus === "C" ? 4 : 2))], [x, y] = scr(q[0], q[1]); ctx.font = "800 11px system-ui,sans-serif"; const w = ctx.measureText(p.codi).width + 10;
+        ctx.fillStyle = colPla(p); ctx.beginPath(); ctx.roundRect ? ctx.roundRect(x - w / 2, y - 9, w, 18, 6) : ctx.rect(x - w / 2, y - 9, w, 18); ctx.fill(); ctx.fillStyle = "#fff"; ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.fillText(p.codi, x, y + .5); ctx.textAlign = "start"; ctx.textBaseline = "alphabetic"; });
     }
     const an = ANS[diaAct]; if (!an) return;
     // track del dia
@@ -215,7 +221,10 @@ const mapa = (() => {
     setRumb(h) { hdg = h; aplicaRumb(); dibuixa(); },
     mode: () => mode, posaMode, nord() { posaMode(mode === "nord" ? "rumb" : "nord"); },
     setCob(c) { cob = c; dibuixa(); },
-    posaToc(f) { toc = f; }, setEdicio(e) { edicio = e; dibuixa(); },
+    posaToc(f) { toc = f; }, setEdicio(e) { edicio = e; dibuixa(); }, colPla,
+    amagat: c => amagats.has(c), amaga(c, v) { v ? amagats.add(c) : amagats.delete(c); store.set("plansAmagats", [...amagats]); dibuixa(); },
+    destaca(c) { destacat = c; dibuixa(); },
+    encaixaPts(pts) { if (!pts || !pts.length) return; let s = 90, n = -90, w = 180, e = -180; for (const p of pts) { s = Math.min(s, p[0]); n = Math.max(n, p[0]); w = Math.min(w, p[1]); e = Math.max(e, p[1]); } encaixa({s, n, w, e}); },
     radar: () => radar, opac: () => opac, posaOpac(v) { opac = v; store.set("opacMapa", v); dibuixa(); },
     async posaRadar(on) {
       if (!on) { radar = null; dibuixa(); return null; }
