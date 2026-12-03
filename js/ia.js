@@ -352,26 +352,28 @@ RULES: Use ONLY the data provided (route, state, weather, verified answer). If d
       ruta.plansAuto.push(...(pl || motor.plansB(an, ruta.osm || {}, d)));
     }
     ans = analitzaFn(ruta); pas(t("Plans B: {0} (traçats pels camins, amb el relleu i els criteris de guia)", ruta.plansAuto.length));
-    // 5b. plans A+ (ampliacions que caben a l'horari) i pla C (alternativa baixa i curta per a mal temps), si no se n'han importat
+    // 5b. plans A+ (ampliacions que caben a l'horari) i pla C (alternativa baixa i curta per a mal temps), si no se n'han importat (Guia Pro)
+    const pro = subs.te("guia");
     ruta.plansExtra = [];
-    for (const [d, an] of ans.entries()) {
+    if (subs.te("plansExtra")) for (const [d, an] of ans.entries()) {
       if (!an) continue; const imp = (ruta.plans || []).filter(p => p.dia === d);
       if (!imp.some(p => p.tipus === "A+")) try { sub(t("Buscant ampliacions (pla A+)…")); ruta.plansExtra.push(...await expert.plansAplus(an, ruta.osm, ruta.ritme, d)); } catch (e) {}
       if (!imp.some(p => p.tipus === "C") && d === 0) try { sub(t("Buscant una alternativa de mal temps (pla C)…")); const c = await expert.plaC(an, ruta.osm, ruta.ritme, d); if (c) ruta.plansExtra.push(c); } catch (e) {}
     }
-    ans = analitzaFn(ruta); pas(t("Plans A+: {0} · pla C: {1}", ruta.plansExtra.filter(p => p.tipus === "A+").length, ruta.plansExtra.some(p => p.tipus === "C") ? t("sí") : t("no")));
+    ans = analitzaFn(ruta); if (subs.te("plansExtra")) pas(t("Plans A+: {0} · pla C: {1}", ruta.plansExtra.filter(p => p.tipus === "A+").length, ruta.plansExtra.some(p => p.tipus === "C") ? t("sí") : t("no")));
     // 6. MIDE i orientació
     for (const [d, an] of ans.entries()) { if (!an) continue; try { ruta.dies[d].mide = expert.mide(an, ruta.osm, ruta.dies[d].data); ruta.dies[d].vessants = await expert.vessants(an); } catch (e) {} }
     pas(t("MIDE estimat i orientació dels trams (solell / obaga)"));
-    // 7. interpretació
-    if (on) { try { sub(t("Buscant història, llegendes, flora i fauna…")); ruta.guia = await guia.recull(ruta, ans.flatMap(a => a ? a.wpts : []), ruta.osm, LANG, x => sub(x)); const n = guia.TEMES.reduce((s, k) => s + ruta.guia.temes[k].length, 0); pas(t("Guia d'interpretació: {0} elements ({1})", n, ruta.guia.fonts.join(", "))); } catch (e) { pas(t("Interpretació: sense dades ara"), false); } }
+    // 7. interpretació (Guia Pro); al pla Plus només es prepara l'estructura per a l'entorn i les vistes
+    if (on && !pro) ruta.guia = {lang: LANG, ts: Date.now(), plus: true, temes: Object.fromEntries(guia.TEMES.map(k => [k, []])), perPunt: {}, fonts: [], resums: {}};
+    if (on && pro) { try { sub(t("Buscant història, llegendes, flora i fauna…")); ruta.guia = await guia.recull(ruta, ans.flatMap(a => a ? a.wpts : []), ruta.osm, LANG, x => sub(x)); const n = guia.TEMES.reduce((s, k) => s + ruta.guia.temes[k].length, 0); pas(t("Guia d'interpretació: {0} elements ({1})", n, ruta.guia.fonts.join(", "))); } catch (e) { pas(t("Interpretació: sense dades ara"), false); } }
     // 7a. on som (municipi, comarca, pobles al voltant) i què es veu des del punt més alt i els miradors
     if (on && ruta.guia) {
       try { const p0 = ans[0].pts[Math.floor(ans[0].pts.length / 2)]; ruta.guia.entorn = await vistes.entorn(p0[0], p0[1]); } catch (e) {}
       try { sub(t("Què es veu des dels cims i miradors…")); ruta.guia.vistes = await vistes.ruta(ruta, ans, c => sub(t("Què es veu des de {0}…", c))); const n = Object.keys(ruta.guia.vistes).length; if (n) pas(t("Panorames calculats amb el relleu: {0} punts", n)); } catch (e) {}
     }
     // 7b. redacció dels resums amb IA, si n'hi ha (al mòbil o Claude); si no, es queden els del sistema expert
-    if (ruta.guia && ruta.guia.resums && (llm || (cfg.clau && on && cfg.motor === "auto"))) {
+    if (pro && ruta.guia && ruta.guia.resums && (llm || (cfg.clau && on && cfg.motor === "auto"))) {
       try { sub(t("Millorant els resums amb IA…")); ruta.guia.resumsBase = {...ruta.guia.resums}; for (const [k, v] of Object.entries(ruta.guia.resums)) ruta.guia.resums[k] = await redacta(v, k) || v; pas(t("Resums redactats amb IA")); } catch (e) {}
     }
     // 8. cobertura
@@ -387,9 +389,9 @@ RULES: Use ONLY the data provided (route, state, weather, verified answer). If d
     try { sub(t("Sol, ombra i abric per trams…")); await solar.calculaRuta(ruta, ans); pas(t("Sol, ombra i abric per a cada tram")); } catch (e) {}
     // 10. textos
     ruta.fitxa = {...(ruta.fitxa || {}), ...fitxaLocal(ruta, ans.filter(Boolean))};
-    pas(t("Fitxa: riscos, llindars, material, telèfons, interpretació i briefing"));
+    pas(pro ? t("Fitxa: riscos, llindars, material, telèfons, interpretació i briefing") : t("Riscos, llindars, material i telèfons"));
     // 11. Claude (complement opcional)
-    if (cfg.clau && on && cfg.motor === "auto") { try { sub(t("Claude revisa i redacta…")); const j = await fitxaClaude(ruta, analitzaFn(ruta).filter(Boolean)); aplicaClaude(ruta, analitzaFn(ruta).filter(Boolean), j); pas(t("Textos revisats per Claude")); } catch (e) { pas("Claude: " + (e.message || e), false); } }
+    if (pro && cfg.clau && on && cfg.motor === "auto") { try { sub(t("Claude revisa i redacta…")); const j = await fitxaClaude(ruta, analitzaFn(ruta).filter(Boolean)); aplicaClaude(ruta, analitzaFn(ruta).filter(Boolean), j); pas(t("Textos revisats per Claude")); } catch (e) { pas("Claude: " + (e.message || e), false); } }
     return ruta;
   }
   // reescriu un resum com un paràgraf fluid per explicar al grup, sense afegir fets
@@ -601,8 +603,8 @@ ANSWER ONLY with one JSON object, no text before or after: ${JSON.stringify({pla
     for (const [d, an] of ans.entries()) { if (!an) continue; onPas(t("Traçant plans B pels camins (dia {0})…", d + 1)); let pl = null; try { pl = await expert.plansB(an, ruta.osm, ruta.ritme, d); } catch (e) {} ruta.plansAuto.push(...(pl || motor.plansB(an, ruta.osm || {}, d))); }
     ans = analitzaFn(ruta);
     for (const [d, an] of ans.entries()) { if (!an) continue; const imp = (ruta.plans || []).filter(p => p.dia === d);
-      if (!imp.some(p => p.tipus === "A+")) { onPas(t("Buscant ampliacions (pla A+)…")); try { ruta.plansExtra.push(...await expert.plansAplus(an, ruta.osm, ruta.ritme, d)); } catch (e) {} }
-      if (d === 0 && !imp.some(p => p.tipus === "C")) { onPas(t("Buscant una alternativa de mal temps (pla C)…")); try { const c = await expert.plaC(an, ruta.osm, ruta.ritme, d); if (c) ruta.plansExtra.push(c); } catch (e) {} } }
+      if (subs.te("plansExtra") && !imp.some(p => p.tipus === "A+")) { onPas(t("Buscant ampliacions (pla A+)…")); try { ruta.plansExtra.push(...await expert.plansAplus(an, ruta.osm, ruta.ritme, d)); } catch (e) {} }
+      if (subs.te("plansExtra") && d === 0 && !imp.some(p => p.tipus === "C")) { onPas(t("Buscant una alternativa de mal temps (pla C)…")); try { const c = await expert.plaC(an, ruta.osm, ruta.ritme, d); if (c) ruta.plansExtra.push(c); } catch (e) {} } }
     return {b: ruta.plansAuto.length, a: ruta.plansExtra.filter(p => p.tipus === "A+").length, c: ruta.plansExtra.some(p => p.tipus === "C")};
   }
   function promptExtern(ruta, ans) {

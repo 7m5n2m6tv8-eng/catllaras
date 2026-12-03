@@ -1,13 +1,15 @@
 // Fita · plans Gratis, Plus i Guia Pro (SIMULATS: no es cobra res).
 // - Gratis: crear rutes (importar GPX o dibuixar-les al mapa), seguir-les, exportar GPX, dades bàsiques i meteo del dia. Màxim 2 rutes.
-// - Plus (senderista): el mateix sense límit de rutes i amb mapes sense connexió.
-// - Guia Pro: tot el que fa Fita per a guies (fitxa completa, plans B/A+/C, meteo per punts, guia, fitxes PDF, cobertura, IA…).
+// - Plus (senderista que vol anar segur): rutes il·limitades, mapes sense connexió, plans B automàtics, cobertura del 112, horaris amb
+//   marge de llum, meteo per punts i mapa del temps, sol/ombra/abric per trams, «de punt a punt», què veiem, enviar rutes i informe de ritme.
+// - Guia Pro: el treball amb clients (fitxes PDF, briefing, guia d'interpretació, IA, punt de trobada, plans A+/C i editor de plans).
 // Mentre FITA_CONFIG.llicencies és false, el pla es tria al simulador de la pantalla de plans (per defecte, Pro: res no canvia per als usuaris actuals).
 "use strict";
 const subs = (() => {
   const PREUS = {plus: 19.99, pro: 79, fundador: 49, equip: 299}, PROVA = 14, NIV = {gratis: 0, plus: 1, pro: 2};
   // nivell mínim de cada funció
-  const FUNC = {rutesIlimitades: "plus", offline: "plus", generacio: "pro", plans: "pro", meteo: "pro", guia: "pro", fitxes: "pro", cobertura: "pro", enviar: "pro", ia: "pro", editarPunts: "pro"};
+  const FUNC = {rutesIlimitades: "plus", offline: "plus", generacio: "plus", plans: "plus", meteo: "plus", cobertura: "plus", enviar: "plus", vistes: "plus", ritme: "plus",
+    plansExtra: "pro", editorPlans: "pro", guia: "pro", fitxes: "pro", ia: "pro", editarPunts: "pro", trobada: "pro"};
   const NOM = {get gratis() { return t("Gratis"); }, plus: "Plus", get pro() { return t("Guia Pro"); }};
   const simulat = () => store.get("plaSimulat", "pro");
   function diesProva() { const t0 = store.get("provaInici", 0); return t0 ? Math.max(0, PROVA - Math.floor((Date.now() - t0) / 864e5)) : null; }
@@ -27,12 +29,15 @@ const subs = (() => {
     ["Seguir la ruta: on soc, brúixola, avís de fora de ruta", 1, 1, 1],
     ["Distància, desnivell, temps i meteo del dia", 1, 1, 1],
     ["Mapes sense connexió", 0, 1, 1],
-    ["Horari MIDE, hores límit i punts de decisió", 0, 0, 1],
-    ["Plans B, A+ i C (automàtics, dibuixats o amb IA)", 0, 0, 1],
-    ["Meteo per punts, mapa del temps i cobertura del 112", 0, 0, 1],
+    ["Escapatòries (plans B) automàtiques pels camins i cobertura del 112", 0, 1, 1],
+    ["Horari de cada punt, marge de llum i calculadora «de punt a punt»", 0, 1, 1],
+    ["Meteo per hores als punts de la ruta i mapa del temps", 0, 1, 1],
+    ["Sol, ombra i quina roba portar a cada tram", 0, 1, 1],
+    ["Què es veu des dels cims i miradors", 0, 1, 1],
+    ["Enviar rutes amb un enllaç o un QR i informe del teu ritme", 0, 1, 1],
+    ["Plans A+ i C, editor de plans i plans amb IA", 0, 0, 1],
     ["Guia d'interpretació, fils conductors i IA que redacta", 0, 0, 1],
-    ["Fitxes PDF del client i del guia, dades comercials i briefing", 0, 0, 1],
-    ["Enviar rutes completes a altres guies", 0, 0, 1]
+    ["Fitxes PDF del client i del guia, punt de trobada, dades comercials i briefing", 0, 0, 1]
   ];
   function html(motiu) {
     const p = pla(), pv = diesProva(), cel = v => typeof v === "function" ? `<b>${v(t)}</b>` : v ? `<b class="ok">✓</b>` : `<span class="mut">—</span>`;
@@ -72,7 +77,7 @@ const subs = (() => {
   }
   // missatge de bloqueig: obre la pantalla de plans
   function bloqueja(f) {
-    const M = {rutesIlimitades: t("Has arribat a les {0} rutes del pla gratuït.", FITA_CONFIG.rutesGratis), offline: t("Els mapes sense connexió són del pla Plus i Guia Pro."), enviar: t("Enviar rutes completes a altres guies és de Guia Pro.")};
+    const M = {rutesIlimitades: t("Has arribat a les {0} rutes del pla gratuït.", FITA_CONFIG.rutesGratis), offline: t("Els mapes sense connexió són del pla Plus i Guia Pro."), enviar: t("Enviar rutes és del pla Plus i Guia Pro."), cobertura: t("La cobertura del 112 és del pla Plus i Guia Pro."), plans: t("Els plans B són del pla Plus i Guia Pro."), meteo: t("La meteo per punts és del pla Plus i Guia Pro."), editorPlans: t("Dibuixar plans i proposar-los amb IA és de Guia Pro.")};
     obre(M[f] || t("Aquesta funció és de Guia Pro."));
   }
   // pestanyes bloquejades (cadenat a la barra inferior)

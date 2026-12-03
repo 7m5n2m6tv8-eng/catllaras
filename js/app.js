@@ -1,7 +1,7 @@
 // Fita · aplicació: biblioteca de rutes, importació de GPX, pantalles (Ara, Mapa, Guia, Fitxa, Meteo, 112),
 // assistent IA, edició de la fitxa, impressió i mode prova. Tots els textos passen per t() (5 idiomes).
 "use strict";
-const VERSIO = "3.5.3";
+const VERSIO = "3.6.0";
 let R = null, ANS = [], D = 0, PLA = "A", VISTA = store.get("vista", "rutes"), LLISTA = [], estatOff = null, perfilAra = null, perfilFitxa = null;
 let tramDe = "pos", tramA = null, temaGuia = store.get("temaGuia", "aprop");
 const C = id => document.getElementById(id);
@@ -146,19 +146,20 @@ async function genera() {
   if (!R) return;
   C("genPassos").innerHTML = ""; C("genOk").style.display = "none"; C("genDocs").style.display = "none"; C("fGen").classList.add("on");
   const pinta = log => { C("genPassos").innerHTML = log.map(([x, ok]) => `<li class="fila nw small">${svgI(ok ? "ok" : "info", `width:18px;height:18px;color:var(--${ok ? "ok" : "warn"})`)}<span>${esc(x)}</span></li>`).join(""); };
-  if (!subs.te("generacio")) { // plans Gratis i Plus: cotes, temps i meteo del dia
+  if (!subs.te("generacio")) { // pla Gratis: cotes, temps i meteo del dia
     const L = []; await basica.genera(R, x => { L.push([x, true]); pinta(L); });
     ANS = analitzaRuta(R); R.resum = motor.resumRuta(R, ANS.filter(Boolean)); await desa(); await carregaLlista();
     pinta([...L, [t("Ruta a punt: {0} · +{1} m · {2}", fmtKm(R.resum.dist), Math.round(R.resum.up), fmtDur(R.resum.marxa)), true]]);
     mapa.setRuta(R, ANS, D, true); pintaTot();
     C("genOk").style.display = ""; C("genOk").onclick = () => { C("fGen").classList.remove("on"); vesA("fitxa"); }; return;
   }
+  delete R.basica;
   let log = []; try { await ia.generaFitxa(R, analitzaRuta, l => { log = l; pinta(l); }); } catch (e) { avis(e.message, "bad"); }
   ANS = analitzaRuta(R); R.resum = motor.resumRuta(R, ANS.filter(Boolean));
-  try { pinta([...log, [t("Preparant les fitxes del client i del guia (mapa, perfil i foto)…"), true]]); R.docs = await fitxes.prepara(R, ANS); pinta([...log, [t("Fitxes del client i del guia a punt (PDF)"), true]]); } catch (e) {}
+  if (subs.te("fitxes")) try { pinta([...log, [t("Preparant les fitxes del client i del guia (mapa, perfil i foto)…"), true]]); R.docs = await fitxes.prepara(R, ANS); pinta([...log, [t("Fitxes del client i del guia a punt (PDF)"), true]]); } catch (e) {}
   await desa(); await carregaLlista();
   mapa.setRuta(R, ANS, D, true); mapa.setCob(R.cob && R.cob[D] || null); pintaTot();
-  C("genDocs").style.display = ""; C("genOk").style.display = ""; C("genOk").onclick = () => { C("fGen").classList.remove("on"); vesA("fitxa"); };
+  C("genDocs").style.display = subs.te("fitxes") ? "" : "none"; C("genOk").style.display = ""; C("genOk").onclick = () => { C("fGen").classList.remove("on"); vesA("fitxa"); };
 }
 async function exemple() {
   try { const r = await fetch("gpx/Lillet_Catllaras_Plans_A_B_C.gpx"); await llegeixFitxers([new File([await r.text()], "Catllaras_Plans_A_B_C.gpx")]); C("imNom").value = t("Travessa del Catllaràs (exemple)"); }
@@ -320,6 +321,7 @@ function pintaGuia() {
   const el = C("guiaCos");
   if (!R || !an()) { el.innerHTML = `<div class="card buit">${svgI("guia")}<h1 class="titol">${t("Sense ruta")}</h1><p class="mut">${t("Importa un GPX: Fita hi afegeix història, llegendes, flora, fauna, arqueologia i paleontologia per explicar en ruta.")}</p></div>`; return; }
   const g = R.guia, A = an(), S = seguiment.calcula(A), f = R.fitxa || {};
+  if (g && g.plus) { el.innerHTML = `<div class="card buit">${svgI("guia")}<h1 class="titol">${t("Guia d'interpretació")}</h1><p class="mut">${t("Aquesta ruta es va generar amb el pla Plus. Torna-la a generar per afegir-hi la història, la natura, els fils conductors i el briefing.")}</p><button class="btn ac" data-genera>${t("Generar")}</button></div>`; return; }
   let h = `<h1 class="titol">${t("Què explicarem")}</h1><div class="temes" id="guiaTemes">${TEMES_UI.map(([k, n]) => `<button data-tema="${k}" class="${k === temaGuia ? "on" : ""}">${t(n)}${g && g.temes[k] ? ` <span class="xs">${g.temes[k].length}</span>` : ""}</button>`).join("")}</div>`;
   const GI = g && g.ia && g.ia.lang === LANG ? g.ia : null, pIA = w => GI && GI.punts[w.codi];
   if (g) h += `<div class="card" style="border-left:5px solid var(--ac)"><details ${GI ? "" : "open"}><summary class="small" style="font-weight:700;color:var(--ac)">✨ ${GI ? t("Guia redactada amb una IA de xat el {0}", new Date(GI.ts).toLocaleDateString(LOCALE[LANG])) : t("Redactar la guia amb una IA de xat gratuïta")}</summary>
@@ -735,7 +737,7 @@ function obrePlans() {
     }
   }
   h += `<div class="sec">${t("Crear o recrear plans")}</div>
-    <div class="fila" style="gap:6px"><button class="btn sm" id="plDibuixa">✏️ ${t("Dibuixar un pla")}</button><button class="btn sm" id="plRegen">🔄 ${t("Regenerar els plans automàtics")}</button><button class="btn sm ac" id="plIA">⚡ ${t("Proposar plans amb IA gratuïta")}</button></div>
+    <div class="fila" style="gap:6px"><button class="btn sm" id="plDibuixa">✏️ ${t("Dibuixar un pla")}${subs.te("editorPlans") ? "" : " 🔒"}</button><button class="btn sm" id="plRegen">🔄 ${t("Regenerar els plans automàtics")}</button><button class="btn sm ac" id="plIA">⚡ ${t("Proposar plans amb IA gratuïta")}${subs.te("editorPlans") ? "" : " 🔒"}</button></div>
     <p class="xs mut" id="plEstat" style="margin:6px 0">${t("La IA tria els destins (refugis, pobles, cims, miradors…) i Fita traça el camí real pels senders d'OpenStreetMap.")}</p>
     <details><summary class="small" style="color:var(--blue);font-weight:700">${t("O bé amb el teu xat (ChatGPT, Claude, Gemini, Grok):")}</summary>
       <div class="fila" style="margin-top:6px"><button class="btn sm" id="plCopia">1 · ${t("Copiar la petició")}</button>${[["ChatGPT", "https://chatgpt.com/"], ["Claude", "https://claude.ai/new"], ["Gemini", "https://gemini.google.com/app"], ["Grok", "https://grok.com/"]].map(([n, u]) => `<a class="btn sm ghost" href="${u}" target="_blank" rel="noopener">${n} ↗</a>`).join("")}</div>
@@ -743,9 +745,9 @@ function obrePlans() {
   C("plansCos").innerHTML = h; C("fPlans").classList.add("on");
   const estat = x => { if (C("plEstat")) C("plEstat").textContent = x; };
   const acaba = async (msg) => { await recalcula(); obrePlans(); avis(msg); };
-  C("plDibuixa").onclick = () => { C("fPlans").classList.remove("on"); if (VISTA !== "mapa") vesA("mapa"); window.triaDibuix(); };
+  C("plDibuixa").onclick = () => { if (!subs.te("editorPlans")) return subs.bloqueja("editorPlans"); C("fPlans").classList.remove("on"); if (VISTA !== "mapa") vesA("mapa"); window.triaDibuix(); };
   C("plRegen").onclick = async () => { C("plRegen").disabled = true; try { const n = await ia.regeneraPlans(R, analitzaRuta, estat); await acaba(t("Plans recalculats: {0} B, {1} A+, pla C: {2}", n.b, n.a, n.c ? t("sí") : t("no"))); } catch (e) { estat(e.message); avis(e.message, "bad"); C("plRegen").disabled = false; } };
-  C("plIA").onclick = async () => { C("plIA").disabled = true; try { const r = await ia.plansIA(R, ANS, estat); await acaba(t("Plans traçats: {0}", r.fets.join(", ") || "—") + (r.fallits.length ? " · " + t("sense camí: {0}", r.fallits.join(", ")) : "")); } catch (e) { estat(e.message); avis(e.message, "bad"); C("plIA").disabled = false; } };
+  C("plIA").onclick = async () => { if (!subs.te("editorPlans")) return subs.bloqueja("editorPlans"); C("plIA").disabled = true; try { const r = await ia.plansIA(R, ANS, estat); await acaba(t("Plans traçats: {0}", r.fets.join(", ") || "—") + (r.fallits.length ? " · " + t("sense camí: {0}", r.fallits.join(", ")) : "")); } catch (e) { estat(e.message); avis(e.message, "bad"); C("plIA").disabled = false; } };
   C("plCopia").onclick = () => { const pr = ia.promptPlans(R, ANS); (navigator.clipboard ? navigator.clipboard.writeText(pr) : Promise.reject()).then(() => avis(t("Petició copiada: enganxa-la al xat de la IA"))).catch(() => { C("plResp").value = pr; avis(t("Copia el text del quadre i enganxa'l al xat"), "warn"); }); };
   C("plAplica").onclick = async () => { try { const r = await ia.aplicaPlansText(R, ANS, C("plResp").value, estat); await acaba(t("Plans traçats: {0}", r.fets.join(", ") || "—") + (r.fallits.length ? " · " + t("sense camí: {0}", r.fallits.join(", ")) : "")); } catch (e) { estat(e.message); avis(e.message, "bad"); } };
 }
