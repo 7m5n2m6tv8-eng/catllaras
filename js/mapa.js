@@ -236,7 +236,7 @@ const mapa = (() => {
     setRastre(r) { rastre = r; dibuixa(); },
     marca(m) { marcaM = m; dibuixa(); },
     encaixa() { if (ANS[diaAct]) encaixa(ANS[diaAct].bbox); },
-    centra(lat, lon, z = 15) { cLat = lat; cLon = lon; Z = z; dibuixa(); },
+    centra(lat, lon, z = 15) { cLat = lat; cLon = lon; Z = z; dibuixa(); }, centre: () => [cLat, cLon],
     zoom(d) { zoomA(Z + d, W / 2, H / 2); },
     seguir: posaSeguir, esSeguir: () => seguir,
     capa: () => capa, posaCapa(c) { capa = c; store.set("capa", c); dibuixa(); },

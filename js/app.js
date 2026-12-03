@@ -1,7 +1,7 @@
 // Fita · aplicació: biblioteca de rutes, importació de GPX, pantalles (Ara, Mapa, Guia, Fitxa, Meteo, 112),
 // assistent IA, edició de la fitxa, impressió i mode prova. Tots els textos passen per t() (5 idiomes).
 "use strict";
-const VERSIO = "3.1.0";
+const VERSIO = "3.2.0";
 let R = null, ANS = [], D = 0, PLA = "A", VISTA = store.get("vista", "rutes"), LLISTA = [], estatOff = null, perfilAra = null, perfilFitxa = null;
 let tramDe = "pos", tramA = null, temaGuia = store.get("temaGuia", "aprop");
 const C = id => document.getElementById(id);
@@ -621,7 +621,7 @@ function obrePlans() {
   const tipusNom = p => p.tipus === "C" ? t("Mal temps (pla C)") : p.tipus === "A+" ? t("Ampliació (pla A+)") : t("Escapatòria (pla B)");
   let h = `<button class="btn sm ghost tanca" data-tanca="fPlans">${svgI("x")}</button><h1 class="titol" style="font-size:20px">${t("Plans de la ruta")}</h1>
     <p class="xs mut" style="margin-top:0">${R.dies.length > 1 ? t("Dia {0}", D + 1) + " · " : ""}${t("Toca un pla per veure'l al mapa.")}</p>`;
-  h += fila(["#7b3fbf", "#1f6fd1", "#0f8a6a", "#c2410c"][D % 4], "A", R.dies[D].nom || R.nom, `${fmtKm(s.total)} · +${Math.round(s.up)}/−${Math.round(s.dn)} m · ${fmtHora(s.sortida)} → ${fmtHora(s.arribada)}`, "", `<button class="btn sm" data-placentra="A">🎯 ${t("Veure")}</button>`);
+  h += fila(["#7b3fbf", "#1f6fd1", "#0f8a6a", "#c2410c"][D % 4], "A", R.dies[D].nom || R.nom, `${fmtKm(s.total)} · +${Math.round(s.up)}/−${Math.round(s.dn)} m · ${fmtHora(s.sortida)} → ${fmtHora(s.arribada)}`, "", `<button class="btn sm" data-placentra="A">🎯 ${t("Veure")}</button><button class="btn sm ghost" data-editatracat="1">✏️ ${t("Editar el traçat")}</button>`);
   for (const grup of [["B", "#e67e22"], ["A+", "#2e7d32"], ["C", "#1f6fd1"]]) {
     const L = pls.filter(p => grup[0] === "B" ? !["A+", "C"].includes(p.tipus) : p.tipus === grup[0]);
     h += `<div class="sec">${grup[0] === "B" ? t("Plans B · escapatòries") : grup[0] === "A+" ? t("Plans A+ · ampliacions") : t("Pla C · mal temps")}</div>`;
@@ -721,11 +721,12 @@ function lliga() {
   C("btExemple").onclick = exemple;
   C("fCopia").onchange = async e => { const f = e.target.files[0]; e.target.value = ""; if (!f) return; try { await rebRuta(await f.text()); } catch (er) { avis(er.message, "bad"); } };
   document.addEventListener("click", async e => {
-    const x = e.target.closest("[data-obre],[data-esborra],[data-copia],[data-dia],[data-pla],[data-hisom],[data-edita],[data-seguir],[data-treupla],[data-tanca],[data-ves],[data-genera],[data-capa],[data-estil],[data-tema],[data-llegeix],[data-llegeixtext],[data-doc],[data-imp],[data-placentra],[data-plaveu],[data-envia],[data-plans]"); if (!x) return;
+    const x = e.target.closest("[data-obre],[data-esborra],[data-copia],[data-dia],[data-pla],[data-hisom],[data-edita],[data-seguir],[data-treupla],[data-tanca],[data-ves],[data-genera],[data-capa],[data-estil],[data-tema],[data-llegeix],[data-llegeixtext],[data-doc],[data-imp],[data-placentra],[data-plaveu],[data-envia],[data-plans],[data-editatracat]"); if (!x) return;
     const ds = x.dataset;
     if (ds.obre) await obre(ds.obre, "ara");
     else if (ds.esborra) { if (confirm(t("Esborrar aquesta ruta del mòbil?"))) { await db.esborra(ds.esborra); if (R && R.id === ds.esborra) { R = null; ANS = []; store.del("rutaActiva"); mapa.setRuta(null, []); } await carregaLlista(); pintaTot(); } }
     else if (ds.plans) subs.obre();
+    else if (ds.editatracat) { C("fPlans").classList.remove("on"); if (VISTA !== "mapa") vesA("mapa"); setTimeout(() => { mapa.encaixa(); editor.obreEdicio(); }, 300); }
     else if (ds.envia && !subs.te("enviar")) subs.bloqueja("enviar");
     else if (ds.envia) { const r = await db.una(ds.envia); await enviaRuta(ds.envia, r && r.com && confirm(t("Incloure també els teus preus, empresa i telèfon?"))); }
     else if (ds.copia) { const r = await db.una(ds.copia); r.id = uid(); r.nom += " (" + t("còpia") + ")"; r.creat = Date.now(); await db.desa(r); await carregaLlista(); pintaLlista(); }
@@ -813,10 +814,10 @@ async function inicia() {
   C("btPlans").onclick = () => subs.obre();
   C("btNova").onclick = () => { if (!subs.potCrear(LLISTA.length)) return subs.bloqueja("rutesIlimitades"); vesA("mapa"); setTimeout(() => editor.obreNova(), 300); };
   // ruta nova dibuixada al mapa: es desa com qualsevol ruta i es prepara segons el pla
-  window.novaRutaDibuixada = async (pts, nom) => {
+  window.novaRutaDibuixada = async (dies, nom, dd) => {
     if (!subs.potCrear(LLISTA.length)) return subs.bloqueja("rutesIlimitades");
     const ruta = {id: uid(), nom, creat: Date.now(), dibuixada: true, ritme: {factor: 1.2, paradaH: 10}, grup: {persones: 1},
-      dies: [{id: uid(), nom, data: isoSuma(isoAvui(), 1), sortida: "09:00", objectiu: "", pts, wpts: []}], plans: [], plansAuto: [], fitxa: null};
+      dies: dies.map((pts, k) => ({id: uid(), nom: dies.length > 1 ? t("Dia {0}", k + 1) : nom, data: isoSuma(dd.data, k), sortida: k ? "08:00" : dd.sortida, objectiu: k ? "" : dd.objectiu, pts, wpts: []})), plans: [], plansAuto: [], fitxa: null};
     await db.desa(ruta); await carregaLlista(); await obre(ruta.id); await genera();
   };
   mapa.init(C("mapcv")); editor.init(); temps.init(C("tmCv"), (inf, pas) => { if (pas != null) { pintaTempsUI(); return; } if (!inf) return; C("tmInfo").innerHTML = `<b>${inf.lat.toFixed(2)}, ${inf.lon.toFixed(2)}</b> · ${Math.round(inf.t)} °C · ${t("vent")} ${Math.round(inf.ws)} km/h ${cardinal(inf.dir)} · ${t("ratxes")} ${Math.round(inf.wg)} · ${t("pluja")} ${fmtNum(inf.pr, 1)} mm · ${t("núvols")} ${Math.round(inf.cc)} % · ${Math.round(inf.p)} hPa · T850 ${Math.round(inf.t8)} °C`; });
