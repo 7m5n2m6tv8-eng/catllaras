@@ -209,6 +209,40 @@ const guia = (() => {
     if (p.length) R.zona = p.join(" ");
     return R;
   }
+  // ---------- fils conductors: 1 o 2 temes que travessen tota la ruta; cada parada n'aporta una peça ----------
+  const FILS = [
+    {id: "aigua", temes: ["geologia", "natura"], kw: /glac|gel\b|hielo|lagun|tarn\b|eis\b|ice\b|llac|lago|lac\b|see\b|lake|estany|ibón|ibon|riu|río|rio\b|rivi|fluss|river|torrent|font\b|fuente|source|quelle|spring|circ|cirque|kar\b|morren|moraine|karst|cova|cueva|grotte|höhle|cave|erosi|congost|garganta|gorge|schlucht|cascad|salt\b|waterfall|wasserfall|aigua|agua|eau\b|wasser|water/i,
+      q: "Com l'aigua i el gel han dibuixat aquest paisatge?", col: "#1f6fd1"},
+    {id: "vida", temes: ["historia", "arqueologia", "llegendes"], kw: null, q: "Com s'ha viscut aquesta muntanya al llarg del temps?", col: "#9a3412"},
+    {id: "roca", temes: ["geologia", "paleontologia"], kw: null, q: "De què està fet aquest relleu i quina història explica?", col: "#57534e"},
+    {id: "natura", temes: ["natura", "flora", "fauna"], kw: null, q: "Qui viu aquí i com s'adapta a la muntanya?", col: "#2e7d32"}
+  ];
+  function fils(G, an) {
+    if (!G || !an) return [];
+    const W = an.wpts, cands = [], presos = new Set(); // cada peça només pot ser d'un fil (els més concrets trien primer)
+    for (const F of FILS) {
+      const items = F.temes.flatMap(k => (G.temes[k] || []).map(x => ({...x, tema: k}))).filter(x => (x.text || "").length > 40 && !presos.has(x.titol) && (!F.kw || F.kw.test(x.titol + " " + x.text)));
+      if (!items.length) continue;
+      const usats = new Set(), parades = [];
+      for (const w of W) {
+        const it = items.filter(x => x.lat != null && !usats.has(x.titol)).map(x => ({x, d: hav(w.lat, w.lon, x.lat, x.lon)})).filter(o => o.d < 1200).sort((a, b) => a.d - b.d)[0];
+        if (it) { usats.add(it.x.titol); parades.push({id: w.id, codi: w.codi, nom: w.nom, t: w.t, titol: it.x.titol, tema: it.x.tema, text: primera(it.x.text, 2)}); }
+      }
+      // peces generals (sense coordenades o lluny) per a les parades llargues que no en tenen cap
+      const generals = items.filter(x => !usats.has(x.titol)).sort((a, b) => valor(b) - valor(a));
+      if (parades.length < 2 && generals.length) for (const w of [W[0], W.reduce((b, x) => (x.ele ?? 0) > (b.ele ?? 0) ? x : b, W[0]), W[W.length - 1]]) {
+        if (parades.some(p => p.id === w.id) || !generals.length) continue; const x = generals.shift(); parades.push({id: w.id, codi: w.codi, nom: w.nom, t: w.t, titol: x.titol, tema: x.tema, text: primera(x.text, 2), general: true});
+      }
+      if (parades.length < 2) continue;
+      parades.forEach(p => presos.add(p.titol));
+      parades.sort((a, b) => a.t - b.t);
+      cands.push({id: F.id, q: t(F.q), col: F.col, parades, valor: (parades.filter(p => !p.general).length * 2 + parades.length + Math.min(3, items.length / 4)) * (F.kw ? 1.3 : 1)});
+    }
+    cands.sort((a, b) => b.valor - a.valor);
+    const tria = cands.slice(0, 1); const seg = cands.find(c => c !== cands[0] && c.parades.some(p => !cands[0].parades.some(q => q.id === p.id))); if (seg && seg.valor >= cands[0].valor * .45) tria.push(seg);
+    return tria.map(f => ({...f, intro: t("Fil conductor de la jornada: {0} El plantegem a l'inici i, a {1} parades, hi afegim una peça; al final el lliguem tot.", f.q, f.parades.length),
+      tancament: t("Per tancar: recordem les peces ({0}) i responem plegats la pregunta del principi.", f.parades.map(p => p.titol).slice(0, 5).join(", "))}));
+  }
   // text breu per explicar a un punt, a partir del material més proper
   function perExplicar(g, w) {
     if (!g) return "";
@@ -218,5 +252,5 @@ const guia = (() => {
     const segon = TEMES.flatMap(k => g.temes[k].filter(x => x.lat != null && x !== it && x.titol !== it.titol).map(x => ({...x, tema: k, d: hav(w.lat, w.lon, x.lat, x.lon)}))).filter(x => x.d < 700 && (x.text || "").length > 60 && x.tema !== "flora" && x.tema !== "fauna").sort((a, b) => valor(b) - valor(a))[0];
     return `${it.titol}${it.meta ? " (" + it.meta + ")" : ""}: ${primera(it.text, 2)}` + (segon ? ` ${t("A prop")}: ${segon.titol} — ${primera(segon.text)}` : "");
   }
-  return {TEMES, recull, perExplicar, wikidata, llenguaLocal, resums};
+  return {TEMES, recull, perExplicar, wikidata, llenguaLocal, resums, fils};
 })();

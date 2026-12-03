@@ -281,7 +281,7 @@ function pintaRec() {
 }
 
 // ---------- GUIA (interpretació en ruta) ----------
-const TEMES_UI = [["aprop", "A prop"], ["punts", "Per punts"], ["historia", "Història"], ["llegendes", "Llegendes"], ["arqueologia", "Arqueologia"], ["paleontologia", "Paleontologia"], ["geologia", "Geologia"], ["flora", "Flora"], ["fauna", "Fauna"], ["natura", "Natura i paisatge"], ["briefing", "Briefing"]];
+const TEMES_UI = [["aprop", "A prop"], ["punts", "Per punts"], ["fils", "Fils conductors"], ["historia", "Història"], ["llegendes", "Llegendes"], ["arqueologia", "Arqueologia"], ["paleontologia", "Paleontologia"], ["geologia", "Geologia"], ["flora", "Flora"], ["fauna", "Fauna"], ["natura", "Natura i paisatge"], ["briefing", "Briefing"]];
 function pintaGuia() {
   const el = C("guiaCos");
   if (!R || !an()) { el.innerHTML = `<div class="card buit">${svgI("guia")}<h1 class="titol">${t("Sense ruta")}</h1><p class="mut">${t("Importa un GPX: Fita hi afegeix història, llegendes, flora, fauna, arqueologia i paleontologia per explicar en ruta.")}</p></div>`; return; }
@@ -299,6 +299,12 @@ function pintaGuia() {
   } else if (temaGuia === "punts") {
     h += A.wpts.map(w => `<div class="card"><h2><span class="codi ${codiCls(w)}">${w.codi}</span> ${esc(w.nom)} <span class="dreta xs mut">${fmtHora(w.t)}</span></h2>${w.explicar ? `<p class="small">${esc(w.explicar)}</p>` : `<p class="small mut">${t("Sense guió per a aquest punt.")}</p>`}${w.pregunta ? `<p class="small"><b>${t("Pregunta per al grup")}:</b> ${esc(w.pregunta)}</p>` : ""}${w.seguretat ? `<p class="small warn">⚠ ${esc(w.seguretat)}</p>` : ""}
       ${g && g.perPunt[w.id] && g.perPunt[w.id].length ? `<p class="xs mut">${t("Relacionat")}: ${g.perPunt[w.id].map(x => esc(x.titol)).join(" · ")}</p>` : ""}<button class="btn sm ghost" data-llegeix="${w.id}">🔈 ${t("Llegir")}</button></div>`).join("");
+  } else if (temaGuia === "fils") {
+    const F = guia.fils(g, A);
+    if (!F.length) h += `<div class="card"><p class="small mut">${t("No hi ha prou material situat a prop dels punts per fer un fil conductor. Prova de regenerar la guia amb connexió.")}</p></div>`;
+    F.forEach((f, k) => { h += `<div class="card" style="border-left:5px solid ${f.col}"><h2>${k ? t("Fil secundari") : t("Fil principal")}: ${esc(f.q)} <span class="dreta"><button class="btn sm ghost" data-llegeixtext="fil${k}">🔈 ${t("Llegir")}</button></span></h2><p class="small">${esc(f.intro)}</p>
+      ${f.parades.map(p => `<div class="item"><div class="esp"><b><span class="codi">${esc(p.codi)}</span> ${esc(p.nom)}</b> <span class="xs mut">· ${fmtHora(p.t)}${p.general ? " · " + t("peça general") : ""}</span><div class="small"><b>${esc(p.titol)}</b>: ${esc(p.text)}</div></div></div>`).join("")}
+      <p class="small" style="margin-top:8px"><i>${esc(f.tancament)}</i></p></div>`; });
   } else if (temaGuia === "briefing") {
     h += `<div class="card"><h2>${t("Briefing")} <span class="dreta"><button class="btn sm ghost" id="llegeixBrief">🔈 ${t("Llegir")}</button></span></h2><p class="small">${f.briefing ? ia.md(f.briefing) : t("Genera la fitxa per tenir el briefing.")}</p></div>`;
     if (g && g.resums && g.resums.zona) h += `<div class="card"><h2>${t("La zona en poques paraules")}</h2><p class="small">${ia.md(g.resums.zona)}</p></div>`;
@@ -581,7 +587,7 @@ async function pintaEstatIA() {
 // ---------- Navegació ----------
 function vesA(v) {
   if (v === "mapaoff") { vesA("mapa"); obreCapes(); return; }
-  if (VISTA === "meteo" && v !== "meteo") { temps.atura(); fronts.atura(); }
+  if (VISTA === "meteo" && v !== "meteo") { temps.atura(); fronts.atura(); } if (VISTA === "mapa" && v !== "mapa" && editor.actiu()) editor.tanca();
   VISTA = v; store.set("vista", v);
   $$("#nav button").forEach(b => b.classList.toggle("on", b.dataset.v === v));
   $$(".vista").forEach(s => s.classList.toggle("on", s.id === "v-" + v));
@@ -630,7 +636,7 @@ function lliga() {
     else if (ds.estil) { mapa.posaEstil(ds.estil); obreCapes(); }
     else if (ds.tema) { temaGuia = ds.tema; store.set("temaGuia", ds.tema); pintaGuia(); }
     else if (ds.doc) { if (!R || !ANS[0]) return avis(t("La ruta no té cap dia calculat."), "bad"); const html = ds.doc === "client" ? fitxes.client(R, ANS) : fitxes.guia(R, ANS); fitxes.imprimeix(html); }
-    else if (ds.llegeixtext) { const rs = R.guia && R.guia.resums && R.guia.resums[ds.llegeixtext]; if (rs) parla(rs.replace(/•/g, "")); }
+    else if (ds.llegeixtext) { const fm = ds.llegeixtext.match(/^fil(\d)$/); if (fm) { const f = guia.fils(R.guia, an())[+fm[1]]; if (f) parla([f.intro, ...f.parades.map(p => `${p.codi}. ${p.titol}: ${p.text}`), f.tancament].join(" ")); return; } const rs = R.guia && R.guia.resums && R.guia.resums[ds.llegeixtext]; if (rs) parla(rs.replace(/•/g, "")); }
     else if (ds.llegeix) { const w = an().wpts.find(y => y.id === ds.llegeix); if (w) parla([w.nom, w.explicar, w.pregunta].filter(Boolean).join(". ")); }
   });
   document.addEventListener("change", async e => {
@@ -689,7 +695,7 @@ function caminada() {
 // ---------- Inici ----------
 async function inicia() {
   aplicaIdioma(); aplicaTema(); C("ver").textContent = VERSIO;
-  mapa.init(C("mapcv")); temps.init(C("tmCv"), (inf, pas) => { if (pas != null) { pintaTempsUI(); return; } if (!inf) return; C("tmInfo").innerHTML = `<b>${inf.lat.toFixed(2)}, ${inf.lon.toFixed(2)}</b> · ${Math.round(inf.t)} °C · ${t("vent")} ${Math.round(inf.ws)} km/h ${cardinal(inf.dir)} · ${t("ratxes")} ${Math.round(inf.wg)} · ${t("pluja")} ${fmtNum(inf.pr, 1)} mm · ${t("núvols")} ${Math.round(inf.cc)} % · ${Math.round(inf.p)} hPa · T850 ${Math.round(inf.t8)} °C`; });
+  mapa.init(C("mapcv")); editor.init(); temps.init(C("tmCv"), (inf, pas) => { if (pas != null) { pintaTempsUI(); return; } if (!inf) return; C("tmInfo").innerHTML = `<b>${inf.lat.toFixed(2)}, ${inf.lon.toFixed(2)}</b> · ${Math.round(inf.t)} °C · ${t("vent")} ${Math.round(inf.ws)} km/h ${cardinal(inf.dir)} · ${t("ratxes")} ${Math.round(inf.wg)} · ${t("pluja")} ${fmtNum(inf.pr, 1)} mm · ${t("núvols")} ${Math.round(inf.cc)} % · ${Math.round(inf.p)} hPa · T850 ${Math.round(inf.t8)} °C`; });
   lliga();
   ia.font(() => R && an() ? {ruta: R, an: an(), d: D, seg: seguiment.calcula(anPla() || an()), ara: seguiment.ara(), fase: fase(), pla: PLA === "A" ? null : PLA} : null);
   seguiment.onCanvi((tipus, txt) => {

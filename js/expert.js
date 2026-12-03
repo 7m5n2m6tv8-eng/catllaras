@@ -152,5 +152,5 @@ const expert = (() => {
     }
     return out;
   }
-  return {CRIT, plansB, mide, vessants, perfil, graf};
+  return {CRIT, plansB, mide, vessants, perfil, graf, dijkstraDe: (G, src, max = 40000) => dijkstra(G, src, null, max)};
 })();

@@ -25,7 +25,7 @@ const mapa = (() => {
   const lonOf = (x, z) => x / (256 * 2 ** z) * 360 - 180;
   const latOf = (y, z) => { const n = Math.PI - 2 * Math.PI * y / (256 * 2 ** z); return 180 / Math.PI * Math.atan(Math.sinh(n)); };
   // rotació: rot = graus que gira el mapa en sentit horari (0 = nord amunt). mode: nord | rumb (el rumb amunt) | lliure (girat a mà)
-  let radar = null, opac = store.get("opacMapa", 1);
+  let radar = null, opac = store.get("opacMapa", 1), toc = null, edicio = null;
   let rot = 0, cr = 1, sr = 0, mode = store.get("mapMode", "nord"), hdg = null, cob = null, cobCat = store.get("cobCat", false), llocs = null;
   const nrm = a => ((a % 360) + 540) % 360 - 180;
   function setRot(r) { rot = nrm(r); cr = Math.cos(rot * RAD); sr = Math.sin(rot * RAD); const b = $("#mNord"); if (b) b.querySelector("svg").style.transform = `rotate(${rot}deg)`; }
@@ -49,7 +49,7 @@ const mapa = (() => {
     ctx.fillStyle = "#e9e6dc"; ctx.fillRect(0, 0, W, H);
     ctx.save(); ctx.translate(W / 2, H / 2); ctx.rotate(rot * RAD); ctx.translate(-W / 2, -H / 2);
     pintaTeselles(); if (cobCat) pintaTeselles("cat112"); if (radar) pintaTeselles("radar"); ctx.restore();
-    pintaCob(); pintaRuta(); pintaRastre(); pintaGps(); pintaMarca(); pintaEscala();
+    pintaCob(); pintaRuta(); pintaEdicio(); pintaRastre(); pintaGps(); pintaMarca(); pintaEscala();
   }
   function tile(c, z, x, y) {
     const k = c + "/" + z + "/" + x + "/" + y; let t = tiles.get(k);
@@ -122,6 +122,14 @@ const mapa = (() => {
     const h = hdg != null ? hdg : pos.hdg; if (h != null && isFinite(h)) { ctx.save(); ctx.translate(x, y); ctx.rotate((h + rot) * RAD); const g = ctx.createRadialGradient(0, 0, 4, 0, 0, 46); g.addColorStop(0, "rgba(37,99,235,.55)"); g.addColorStop(1, "rgba(37,99,235,0)"); ctx.beginPath(); ctx.moveTo(0, 0); ctx.arc(0, 0, 46, -Math.PI / 2 - .45, -Math.PI / 2 + .45); ctx.closePath(); ctx.fillStyle = g; ctx.fill(); ctx.restore(); }
     ctx.beginPath(); ctx.arc(x, y, 8, 0, 7); ctx.fillStyle = "#2563eb"; ctx.fill(); ctx.lineWidth = 3; ctx.strokeStyle = "#fff"; ctx.stroke();
   }
+  // editor de plans: el traçat que s'està dibuixant i els punts tocats
+  function pintaEdicio() {
+    if (!edicio) return;
+    const col = edicio.col || "#e67e22";
+    linia(edicio.pts, col, 5, [], true);
+    (edicio.tocs || []).forEach((q, i) => { const [x, y] = scr(q[0], q[1]); ctx.beginPath(); ctx.arc(x, y, i ? 6 : 8, 0, 7); ctx.fillStyle = i ? "#fff" : col; ctx.fill(); ctx.lineWidth = 3; ctx.strokeStyle = col; ctx.stroke(); });
+  }
+  const llocDe = (px, py) => { const [ux, uy] = unrot(px - W / 2, py - H / 2); return [latOf(wy(cLat, Z) + uy, Z), lonOf(wx(cLon, Z) + ux, Z)]; };
   function pintaMarca() {
     const an = ANS[diaAct]; if (marcaM == null || !an) return; const p = motor.puntA(an.pts, marcaM), [x, y] = scr(p[0], p[1]);
     ctx.beginPath(); ctx.arc(x, y, 9, 0, 7); ctx.fillStyle = "rgba(225,29,72,.25)"; ctx.fill(); ctx.beginPath(); ctx.arc(x, y, 5, 0, 7); ctx.fillStyle = "#e11d48"; ctx.fill(); ctx.lineWidth = 2; ctx.strokeStyle = "#fff"; ctx.stroke();
@@ -138,9 +146,9 @@ const mapa = (() => {
   function posaMode(m) { mode = m; store.set("mapMode", m); const b = $("#mNord"); if (b) { b.classList.toggle("on", m === "rumb"); b.title = m === "rumb" ? t("Rumb amunt") : t("Nord amunt"); } if (m === "nord") setRot(0); if (m === "rumb") { posaSeguir(true); aplicaRumb(); } dibuixa(); }
   function aplicaRumb() { if (mode !== "rumb") return; const h = hdg != null ? hdg : pos && pos.hdg; if (h != null && isFinite(h)) setRot(-h); }
   function events() {
-    const pt = new Map(); let last = null, pinch = null, tap = 0;
-    cv.addEventListener("pointerdown", e => { cv.setPointerCapture(e.pointerId); pt.set(e.pointerId, [e.offsetX, e.offsetY]); last = [e.offsetX, e.offsetY]; if (pt.size === 2) { const [a, b] = [...pt.values()]; pinch = {d: Math.hypot(a[0] - b[0], a[1] - b[1]), z: Z, ang: Math.atan2(b[1] - a[1], b[0] - a[0]), rot, girat: false}; }
-      const n = Date.now(); if (n - tap < 300 && pt.size === 1) zoomA(Z + 1, e.offsetX, e.offsetY); tap = n; });
+    const pt = new Map(); let last = null, pinch = null, tap = 0, ini = null;
+    cv.addEventListener("pointerdown", e => { cv.setPointerCapture(e.pointerId); ini = pt.size ? null : {x: e.offsetX, y: e.offsetY, t: Date.now()}; pt.set(e.pointerId, [e.offsetX, e.offsetY]); last = [e.offsetX, e.offsetY]; if (pt.size === 2) { const [a, b] = [...pt.values()]; pinch = {d: Math.hypot(a[0] - b[0], a[1] - b[1]), z: Z, ang: Math.atan2(b[1] - a[1], b[0] - a[0]), rot, girat: false}; }
+      const n = Date.now(); if (!toc && n - tap < 300 && pt.size === 1) zoomA(Z + 1, e.offsetX, e.offsetY); tap = n; });
     cv.addEventListener("pointermove", e => {
       if (!pt.has(e.pointerId)) return; pt.set(e.pointerId, [e.offsetX, e.offsetY]);
       if (pt.size === 2 && pinch) { const [a, b] = [...pt.values()], d = Math.hypot(a[0] - b[0], a[1] - b[1]), da = nrm((Math.atan2(b[1] - a[1], b[0] - a[0]) - pinch.ang) / RAD);
@@ -148,7 +156,8 @@ const mapa = (() => {
         zoomA(pinch.z + Math.log2(d / pinch.d), (a[0] + b[0]) / 2, (a[1] + b[1]) / 2); return; }
       if (pt.size === 1 && last) { mou(e.offsetX - last[0], e.offsetY - last[1]); last = [e.offsetX, e.offsetY]; if (seguir) posaSeguir(false); dibuixa(); }
     });
-    const fi = e => { pt.delete(e.pointerId); if (pt.size < 2) pinch = null; if (pt.size === 1) last = [...pt.values()][0]; store.set("mapVista", [cLat, cLon, Z]); };
+    const fi = e => { if (toc && ini && e.type === "pointerup" && pt.size === 1 && Date.now() - ini.t < 450 && Math.hypot(e.offsetX - ini.x, e.offsetY - ini.y) < 9) toc(...llocDe(e.offsetX, e.offsetY)); if (pt.size > 1) ini = null;
+      pt.delete(e.pointerId); if (pt.size < 2) pinch = null; if (pt.size === 1) last = [...pt.values()][0]; store.set("mapVista", [cLat, cLon, Z]); };
     cv.addEventListener("pointerup", fi); cv.addEventListener("pointercancel", fi);
     cv.addEventListener("wheel", e => { e.preventDefault(); zoomA(Z - Math.sign(e.deltaY) * .5, e.offsetX, e.offsetY); }, {passive: false});
     window.addEventListener("resize", mida);
@@ -206,6 +215,7 @@ const mapa = (() => {
     setRumb(h) { hdg = h; aplicaRumb(); dibuixa(); },
     mode: () => mode, posaMode, nord() { posaMode(mode === "nord" ? "rumb" : "nord"); },
     setCob(c) { cob = c; dibuixa(); },
+    posaToc(f) { toc = f; }, setEdicio(e) { edicio = e; dibuixa(); },
     radar: () => radar, opac: () => opac, posaOpac(v) { opac = v; store.set("opacMapa", v); dibuixa(); },
     async posaRadar(on) {
       if (!on) { radar = null; dibuixa(); return null; }

@@ -151,7 +151,7 @@ const fitxes = (() => {
   }
 
   // ---------- fitxa tècnica del guia ----------
-  function guia(ruta, ans) {
+  function fitxaGuia(ruta, ans) {
     const c = comercial(ruta), s = motor.resumRuta(ruta, ans.filter(Boolean)), f = ruta.fitxa || {}, docs = ruta.docs || {}, n = c.max || (ruta.grup && ruta.grup.persones) || 1, total = (c.preu || 0) * n, base = total / (1 + (c.iva || 0) / 100);
     const cmp = compara(ruta, ans);
     let h = `<div class="doc"><div class="cap"><div class="marca">${esc(c.empresa || "Fita")} · ${t("Fitxa tècnica del guia")}</div><h1>${esc(ruta.nom)}</h1><div>${dataLlarga(ruta.dies[0].data)}</div><div class="preu" style="font-size:11pt">${t("Guia")}<small style="font-size:10pt">${esc(c.guia || "—")}<br>${esc(c.titulacio || "")}</small></div></div>
@@ -181,6 +181,8 @@ const fitxes = (() => {
         an.wpts.map(w => { const u = utm(w.lat, w.lon); return `<tr><td>${w.codi} ${esc(w.nom)}</td><td>${u.x}</td><td>${u.y}</td><td>${Math.round(w.ele ?? 0)}</td><td>${w.lat.toFixed(5)}, ${w.lon.toFixed(5)}</td></tr>`; }).join("") + `</table>`;
     });
     const C = (ruta.plansCalc || []).filter(p => p.tipus === "C");
+    const FC = ruta.guia ? guia.fils(ruta.guia, ans[0]) : [];
+    if (FC.length) h += `<h2>${t("Fils conductors de la interpretació")}</h2>` + FC.map(f => `<p><b style="color:${f.col}">${esc(f.q)}</b><br><span class="mut">${esc(f.intro)}</span></p><table>${f.parades.map(p => `<tr><td><b>${esc(p.codi)}</b> ${fmtHora(p.t)}</td><td><b>${esc(p.titol)}</b> · ${esc(p.text)}</td></tr>`).join("")}</table><p class="xs mut"><i>${esc(f.tancament)}</i></p>`).join("");
     h += `<h2>${t("Plans alternatius (pla C)")}</h2>${C.length ? C.map(p => `<p><b>${p.codi}</b> · ${esc(p.nom)} · ${fmtKm(p.dist)} · +${Math.round(p.up || 0)} m · ${fmtDur(p.min)}</p>`).join("") : ""}${f.planC ? `<p><b>${esc(f.planC.nom)}</b>: ${esc(f.planC.descripcio)}</p>` : ""}${!C.length && !f.planC ? `<p class="xs mut">${t("Pla C sense omplir.")}</p>` : ""}
       <h2>${t("Telèfons")}</h2><table>${(f.telefons || [{nom: t("Emergències"), tel: "112"}]).map(x => `<tr><td><b>${esc(x.nom)}</b></td><td><b>${esc(x.tel)}</b></td><td class="mut">${esc(x.font || "")}</td></tr>`).join("")}</table>
       <div class="g2"><div><h2>${t("Material de grup")}</h2>${li((f.material && f.material.grup) || [])}</div><div><h2>${t("Abans de sortir")}</h2>${li([t("Meteo: isòbares i fronts (setmana abans), taula per punts i avisos (3 dies abans), radar el matí"), t("Restriccions d'accés al medi natural i incendis"), t("Reserves i telèfons del pla C confirmats"), t("Salut, al·lèrgies i material de cada client"), t("Contacte extern avisat amb l'hora de tornada"), t("Mapes descarregats a l'app i bateria carregada")])}</div></div>
@@ -209,5 +211,5 @@ const fitxes = (() => {
   // ---------- impressió (PDF) i compartir ----------
   function imprimeix(html) { const el = $("#imprimir"); el.innerHTML = `<style>${CSS}</style>` + html; setTimeout(() => window.print(), 300); }
   const document_ = (titol, html) => `<!DOCTYPE html><html lang="${LANG}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(titol)}</title><style>${CSS}body{padding:10px}</style></head><body>${html}</body></html>`;
-  return {DEF, comercial, nivell, compara, prepara, client, guia, imprimeix, document: document_, fotoPropia, missatge};
+  return {DEF, comercial, nivell, compara, prepara, client, guia: fitxaGuia, imprimeix, document: document_, fotoPropia, missatge};
 })();

@@ -111,6 +111,7 @@ details>summary{cursor:pointer;list-style:none}details>summary::-webkit-details-
 .mbar button.on{background:var(--ac);color:var(--acTx)}
 .mbar2{position:absolute;left:10px;top:10px;z-index:2;display:flex;gap:8px}
 .mbar2 button{width:auto;padding:0 14px;font:700 13.5px inherit;gap:6px;display:flex;align-items:center}
+.edpanel{position:absolute;left:10px;right:66px;bottom:12px;z-index:3;background:var(--sf);border-radius:14px;box-shadow:0 2px 12px rgba(0,0,0,.25);padding:10px 12px;font-size:13.5px}#edCami.on{background:var(--ac);color:var(--acTx)}
 #mapInfo{position:absolute;left:10px;right:66px;bottom:12px;z-index:2;background:var(--sf);border-radius:14px;box-shadow:0 2px 12px rgba(0,0,0,.2);padding:8px 12px;font-size:13px;display:none}
 .full{position:fixed;inset:0;z-index:60;background:rgba(0,0,0,.4);display:none;align-items:flex-end;justify-content:center}
 .full.on{display:flex}
@@ -265,7 +266,10 @@ a.trucar{display:flex;align-items:center;justify-content:center;gap:12px;backgro
 <!-- ============ MAPA ============ -->
 <section class="vista" id="v-mapa">
   <canvas id="mapcv"></canvas>
-  <div class="mbar2"><button id="mCapes"><svg class="i"><use href="#i-capes"/></svg><span data-t="Capes">Capes</span></button></div>
+  <div class="mbar2"><button id="mCapes"><svg class="i"><use href="#i-capes"/></svg><span data-t="Capes">Capes</span></button><button id="mDibuixa">✏️ <span data-t="Dibuixar pla">Dibuixar pla</span></button></div>
+  <div id="edTria" class="edpanel" style="display:none;top:64px;bottom:auto;gap:8px;flex-wrap:wrap"><b style="width:100%" data-t="Quin pla vols dibuixar?">Quin pla vols dibuixar?</b><button class="btn sm" data-edtipus="B" data-t="Pla B (alternativa)">Pla B (alternativa)</button><button class="btn sm" data-edtipus="A+" data-t="Pla A+ (ampliació)">Pla A+ (ampliació)</button><button class="btn sm" data-edtipus="C" data-t="Pla C">Pla C</button></div>
+  <div id="mEdit" class="edpanel" style="display:none"><b id="edTitol"></b><div id="edInfo" class="small" style="margin:4px 0 8px"></div>
+    <div class="fila" style="gap:6px"><button class="btn sm" id="edCami" data-t="Seguir camins">Seguir camins</button><button class="btn sm" id="edDesfer" data-t="Desfer">Desfer</button><button class="btn sm ac" id="edDesa" data-t="Desar el pla">Desar el pla</button><button class="btn sm ghost" id="edCancela" data-t="Cancel·lar">Cancel·lar</button></div></div>
   <div class="mbar">
     <button id="mNord" data-tt="Nord amunt"><svg class="i" style="transition:transform .2s"><use href="#i-nord"/></svg></button>
     <button id="mMes" data-tt="Apropar"><svg class="i"><use href="#i-mes"/></svg></button>
@@ -351,6 +355,7 @@ a.trucar{display:flex;align-items:center;justify-content:center;gap:12px;backgro
 <script src="js/temps.js"></script>
 <script src="js/fronts.js"></script>
 <script src="js/mapa.js"></script>
+<script src="js/editor.js"></script>
 <script src="js/perfil.js"></script>
 <script src="js/seguiment.js"></script>
 <script src="js/ia.js"></script>
