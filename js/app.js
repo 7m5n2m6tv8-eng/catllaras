@@ -1,7 +1,7 @@
 // Fita · aplicació: biblioteca de rutes, importació de GPX, pantalles (Ara, Mapa, Guia, Fitxa, Meteo, 112),
 // assistent IA, edició de la fitxa, impressió i mode prova. Tots els textos passen per t() (5 idiomes).
 "use strict";
-const VERSIO = "3.4.0";
+const VERSIO = "3.4.1";
 let R = null, ANS = [], D = 0, PLA = "A", VISTA = store.get("vista", "rutes"), LLISTA = [], estatOff = null, perfilAra = null, perfilFitxa = null;
 let tramDe = "pos", tramA = null, temaGuia = store.get("temaGuia", "aprop");
 const C = id => document.getElementById(id);
@@ -649,6 +649,8 @@ async function obreCapes() {
 }
 
 // ---------- Plans de la ruta (panell del mapa): veure, centrar, seguir, treure, dibuixar, regenerar i proposar amb IA ----------
+// enllaç al mapa de calor públic de Strava al mig del tram (només s'obre la web: no se'n llegeixen dades)
+const stravaBt = pts => { if (!pts || !pts.length) return ""; const m = pts[Math.floor(pts.length / 2)]; return `<a class="btn sm ghost" target="_blank" rel="noopener" href="https://www.strava.com/maps/global-heatmap?sport=Run&style=standard#15/${m[0].toFixed(5)}/${m[1].toFixed(5)}" title="${t("Comprova al mapa de calor de Strava si el camí és transitat")}">🔥 Strava</a>`; };
 function obrePlans() {
   if (!R || !an()) return avis(t("Primer obre una ruta"), "warn");
   const A = an(), pls = (R.plansCalc || []).filter(p => p.dia === D), s = A;
@@ -656,7 +658,7 @@ function obrePlans() {
   const tipusNom = p => p.tipus === "C" ? t("Mal temps (pla C)") : p.tipus === "A+" ? t("Ampliació (pla A+)") : t("Escapatòria (pla B)");
   let h = `<button class="btn sm ghost tanca" data-tanca="fPlans">${svgI("x")}</button><h1 class="titol" style="font-size:20px">${t("Plans de la ruta")}</h1>
     <p class="xs mut" style="margin-top:0">${R.dies.length > 1 ? t("Dia {0}", D + 1) + " · " : ""}${t("Toca un pla per veure'l al mapa.")}</p>`;
-  h += fila(["#7b3fbf", "#1f6fd1", "#0f8a6a", "#c2410c"][D % 4], "A", R.dies[D].nom || R.nom, `${fmtKm(s.total)} · +${Math.round(s.up)}/−${Math.round(s.dn)} m · ${fmtHora(s.sortida)} → ${fmtHora(s.arribada)}`, "", `<button class="btn sm" data-placentra="A">🎯 ${t("Veure")}</button><button class="btn sm ghost" data-editatracat="1">✏️ ${t("Editar el traçat")}</button>`);
+  h += fila(["#7b3fbf", "#1f6fd1", "#0f8a6a", "#c2410c"][D % 4], "A", R.dies[D].nom || R.nom, `${fmtKm(s.total)} · +${Math.round(s.up)}/−${Math.round(s.dn)} m · ${fmtHora(s.sortida)} → ${fmtHora(s.arribada)}`, "", `<button class="btn sm" data-placentra="A">🎯 ${t("Veure")}</button><button class="btn sm ghost" data-editatracat="1">✏️ ${t("Editar el traçat")}</button>${stravaBt(s.pts)}`);
   for (const grup of [["B", "#e67e22"], ["A+", "#2e7d32"], ["C", "#1f6fd1"]]) {
     const L = pls.filter(p => grup[0] === "B" ? !["A+", "C"].includes(p.tipus) : p.tipus === grup[0]);
     h += `<div class="sec">${grup[0] === "B" ? t("Plans B · escapatòries") : grup[0] === "A+" ? t("Plans A+ · ampliacions") : t("Pla C · mal temps")}</div>`;
@@ -664,7 +666,7 @@ function obrePlans() {
     for (const p of L) {
       const vis = !mapa.amagat(p.codi), info = `${fmtKm(p.dist || 0)} · +${Math.round(p.up || 0)}/−${Math.round(p.dn || 0)} m · ${fmtDur(p.min || 0)}${p.desdeCodi ? " · " + t("des de {0}", p.desdeCodi) : ""}${p.tipus === "A+" && p.extraMin ? " · +" + fmtDur(p.extraMin) : ""}`;
       const extra = [p.nota ? "✨ " + esc(p.nota) : "", p.auto ? `<span class="xs mut">${t("Calculat per Fita")}</span>` : p.ia ? `<span class="xs mut">${t("Proposat per la IA i traçat per Fita")}</span>` : p.dibuixat ? `<span class="xs mut">${t("Dibuixat a mà")}</span>` : `<span class="xs mut">${t("Importat del GPX")}</span>`].filter(Boolean).join(" ");
-      h += fila(mapa.colPla(p), p.codi, p.nom || tipusNom(p), info, extra, `<button class="btn sm" data-placentra="${esc(p.codi)}">🎯 ${t("Veure")}</button><button class="btn sm ghost" data-plaveu="${esc(p.codi)}">${vis ? "👁 " + t("Amagar") : "🚫 " + t("Mostrar")}</button><button class="btn sm ghost" data-seguir="${esc(p.codi)}">${t("Seguir")}</button><button class="btn sm ghost" data-treupla="${esc(p.codi)}">${t("Treure")}</button>`);
+      h += fila(mapa.colPla(p), p.codi, p.nom || tipusNom(p), info, extra, `<button class="btn sm" data-placentra="${esc(p.codi)}">🎯 ${t("Veure")}</button><button class="btn sm ghost" data-plaveu="${esc(p.codi)}">${vis ? "👁 " + t("Amagar") : "🚫 " + t("Mostrar")}</button><button class="btn sm ghost" data-seguir="${esc(p.codi)}">${t("Seguir")}</button>${stravaBt(p.pts || p.linia)}<button class="btn sm ghost" data-treupla="${esc(p.codi)}">${t("Treure")}</button>`);
     }
   }
   h += `<div class="sec">${t("Crear o recrear plans")}</div>
