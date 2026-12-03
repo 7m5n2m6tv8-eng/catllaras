@@ -1,4 +1,4 @@
-// Fita · meteo de la ruta (Open-Meteo, sense clau).
+// Fita · meteo de la ruta: MET Norway (gratuït, també per a ús comercial) o Open-Meteo amb clau comercial.
 // Com els planificadors de Windy o Meteoblue: previsió a l'hora de pas de cada punt, interpolada per altitud
 // entre tres punts de la ruta (inici, punt més alt i final), meteograma del dia i comparació de quatre models
 // al punt més alt per saber si la previsió és fiable. Els llindars de la fitxa disparen els avisos.
@@ -19,13 +19,21 @@ const meteo = (() => {
   async function carrega(ruta, ans) {
     if (!navigator.onLine) throw new Error("Sense cobertura");
     const refs = ans.map(puntsRef), totsP = refs.flat();
-    const u = `https://api.open-meteo.com/v1/forecast?latitude=${totsP.map(p => p.lat.toFixed(4)).join(",")}&longitude=${totsP.map(p => p.lon.toFixed(4)).join(",")}&elevation=${totsP.map(p => p.e).join(",")}&hourly=${VARS}&daily=sunrise,sunset&timezone=auto&forecast_days=16`;
+    // sense clau comercial d'Open-Meteo: MET Norway (gratuït també per a ús comercial), un punt rere l'altre
+    if (!metno.ambOpenMeteo()) {
+      const hs = await metno.molts(totsP, p => metno.horariPunt(p.lat, p.lon, p.e), 3);
+      if (hs.every(x => !x)) throw new Error("MET Norway");
+      const ple = hs.find(Boolean), H = hs.map(x => x || ple);
+      const d = {ts: Date.now(), dies: refs.map((rf, k) => ({refs: rf, h: rf.map((_, n) => H[k * 3 + n])})), mm: null, font: "MET Norway (CC BY 4.0)"};
+      store.set(clau(ruta.id), d); return d;
+    }
+    const u = `${metno.omBase("api")}forecast?${metno.omQ().slice(1)}&latitude=${totsP.map(p => p.lat.toFixed(4)).join(",")}&longitude=${totsP.map(p => p.lon.toFixed(4)).join(",")}&elevation=${totsP.map(p => p.e).join(",")}&hourly=${VARS}&daily=sunrise,sunset&timezone=auto&forecast_days=16`;
     const r = await fetchT(u, 30000); if (!r.ok) throw new Error("Open-Meteo " + r.status);
     let j = await r.json(); j = Array.isArray(j) ? j : [j];
     // multimodel al punt més alt del primer dia
     let mm = null;
     try {
-      const a = refs[0][1], um = `https://api.open-meteo.com/v1/forecast?latitude=${a.lat.toFixed(4)}&longitude=${a.lon.toFixed(4)}&elevation=${a.e}&hourly=temperature_2m,wind_gusts_10m,precipitation&models=${MODELS.map(m => m[0]).join(",")}&timezone=auto&forecast_days=10`;
+      const a = refs[0][1], um = `${metno.omBase("api")}forecast?${metno.omQ().slice(1)}&latitude=${a.lat.toFixed(4)}&longitude=${a.lon.toFixed(4)}&elevation=${a.e}&hourly=temperature_2m,wind_gusts_10m,precipitation&models=${MODELS.map(m => m[0]).join(",")}&timezone=auto&forecast_days=10`;
       const rm = await fetchT(um, 30000); if (rm.ok) mm = (await rm.json()).hourly;
     } catch (e) {}
     const d = {ts: Date.now(), dies: refs.map((rf, k) => ({refs: rf, h: rf.map((_, n) => j[k * 3 + n].hourly)})), mm, font: "Open-Meteo (CC BY 4.0)"};
@@ -77,7 +85,7 @@ const meteo = (() => {
     const css = v => getComputedStyle(document.body).getPropertyValue(v).trim();
     if (!D || !D.dies[d]) { c.fillStyle = css("--mut"); c.font = "13px system-ui"; c.textAlign = "center"; c.fillText(t("Sense previsió: prem «Actualitzar» amb cobertura."), W / 2, H / 2); return; }
     const iso = ruta.dies[d].data, h = D.dies[d].h[1], i0 = h.time.indexOf(iso + "T05:00"), i1 = i0 + 17;
-    if (i0 < 0) { c.fillStyle = css("--mut"); c.font = "13px system-ui"; c.textAlign = "center"; c.fillText(t("La data de la ruta és fora de la previsió (16 dies)."), W / 2, H / 2); return; }
+    if (i0 < 0) { c.fillStyle = css("--mut"); c.font = "13px system-ui"; c.textAlign = "center"; c.fillText(t("La data de la ruta és fora de la previsió (uns 10 dies)."), W / 2, H / 2); return; }
     const L = 34, Rr = 34, T = 10, B = 22, iw = W - L - Rr, ih = H - T - B, X = i => L + (i - i0) / (i1 - i0) * iw;
     const ts = [], gs = []; for (let i = i0; i <= i1; i++) { ts.push(h.temperature_2m[i]); gs.push(h.wind_gusts_10m[i]); }
     const tlo = Math.floor(Math.min(...ts) - 2), thi = Math.ceil(Math.max(...ts) + 2), gmax = Math.max(60, ...gs) * 1.1, YT = v => T + (1 - (v - tlo) / (thi - tlo)) * ih, YG = v => T + (1 - v / gmax) * ih;
@@ -113,7 +121,7 @@ const meteo = (() => {
     const vals = pp.filter(x => x.v); if (!vals.length) return t("Previsió desada {0}, però la data de la ruta és fora de l'abast (16 dies).", edatTxt(D));
     const tmin = Math.min(...vals.map(x => x.v.at)), gmax = Math.max(...vals.map(x => x.v.wg)), pmax = Math.max(...vals.map(x => x.v.pp ?? 0)), av = [...new Set(vals.flatMap(x => x.av.map(a => t(a[2]))))];
     const cel = [...new Set(vals.map(x => WMO[x.v.code]).filter(Boolean).map(x => t(x)))].slice(0, 3).join(", ");
-    return t("Open-Meteo ({0}): {1}; sensació mínima {2} °C, ratxa màxima {3} km/h, pluja màx. {4} %.", edatTxt(D), cel, Math.round(tmin), Math.round(gmax), Math.round(pmax)) + " " + (av.length ? t("Avisos") + ": " + av.join(", ") + "." : t("Cap llindar superat."));
+    return t("{5} ({0}): {1}; sensació mínima {2} °C, ratxa màxima {3} km/h, pluja màx. {4} %.", edatTxt(D), cel, Math.round(tmin), Math.round(gmax), Math.round(pmax), (D.font || "Open-Meteo").split(" (")[0]) + " " + (av.length ? t("Avisos") + ": " + av.join(", ") + "." : t("Cap llindar superat."));
   }
   return {carrega, dades, edat, edatTxt, perPunts, fiabilitat, meteograma, enllacos, resum, WMO, LL_DEF, a, idx};
 })();

@@ -31,6 +31,10 @@ const fronts = (() => {
     C("frPlay").onclick = () => { if (play) { atura(); pinta(); return; } play = setInterval(() => { i = (i + 1) % idx.p.length; pinta(); }, 1400); pinta(); };
   }
   function atura() { if (play) { clearInterval(play); play = null; } }
-  async function mostra(contenidor) { el = contenidor; pinta(); await index(); pinta(); if (idx) idx.p.forEach(x => { const im = new Image(); im.src = x.u; }); } // queden a la memòria cau
+  const ENLLACOS = [["Met Office · " + "surface pressure", "https://www.metoffice.gov.uk/weather/maps-and-charts/surface-pressure"], ["AEMET · mapa de frentes", "https://www.aemet.es/es/eltiempo/prediccion/mapa_frentes"], ["DWD · Europakarten", "https://www.dwd.de/DE/leistungen/hobbymet_wk_europa/hobbyeuropakarten.html"]];
+  async function mostra(contenidor) {
+    // en ús professional les imatges del Met Office no es poden incrustar (drets de la Corona): enllaços als mapes oficials
+    if (!metno.personal()) { contenidor.innerHTML = `<p class="small" style="margin-top:0">${t("Anàlisi i previsió oficials de fronts als serveis meteorològics (s'obren al navegador):")}</p><div class="fila">${ENLLACOS.map(([n, u]) => `<a class="btn sm ghost" href="${u}" target="_blank" rel="noopener">${esc(n)} ↗</a>`).join("")}</div><p class="xs mut" style="margin:6px 0 0">${t("En mode personal es poden veure aquí dins (Ajustos → Dades i llicències).")}</p>`; return; }
+    el = contenidor; pinta(); await index(); pinta(); if (idx) idx.p.forEach(x => { const im = new Image(); im.src = x.u; }); } // queden a la memòria cau
   return {mostra, atura};
 })();

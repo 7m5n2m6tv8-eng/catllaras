@@ -4,10 +4,12 @@
 // - Open-Meteo Elevation (Copernicus GLO-90): cota quan el GPX no en porta.
 "use strict";
 const osm = (() => {
-  const SERVIDORS = ["https://overpass-api.de/api/interpreter", "https://overpass.private.coffee/api/interpreter", "https://overpass.kumi.systems/api/interpreter"];
+  // Private.coffee permet expressament l'ús comercial (demana una donació); el servidor públic principal (overpass-api.de)
+  // és per a ús lleuger no comercial: en ús professional només s'hi recorre si els altres fallen
+  const SERVIDORS = ["https://overpass.private.coffee/api/interpreter", "https://overpass.kumi.systems/api/interpreter", "https://overpass-api.de/api/interpreter"];
   async function overpass(q) {
     let err;
-    for (const s of SERVIDORS) {
+    for (const s of (metno.personal() ? [SERVIDORS[2], SERVIDORS[0], SERVIDORS[1]] : SERVIDORS)) {
       try { const r = await fetchT(s, 60000, {method: "POST", body: "data=" + encodeURIComponent(q), headers: {"Content-Type": "application/x-www-form-urlencoded"}}); if (r.ok) return await r.json(); err = new Error("Overpass " + r.status); }
       catch (e) { err = e; }
     }
@@ -89,7 +91,8 @@ const osm = (() => {
     if (idx[idx.length - 1] !== pts.length - 1) idx.push(pts.length - 1);
     for (let k = 0; k < idx.length; k += 100) {
       const lot = idx.slice(k, k + 100);
-      const r = await fetchT(`https://api.open-meteo.com/v1/elevation?latitude=${lot.map(i => pts[i][0].toFixed(5)).join(",")}&longitude=${lot.map(i => pts[i][1].toFixed(5)).join(",")}`, 20000);
+      if (!metno.ambOpenMeteo()) throw new Error("No s'han pogut obtenir les cotes");
+      const r = await fetchT(`${metno.omBase("api")}elevation?${metno.omQ().slice(1)}&latitude=${lot.map(i => pts[i][0].toFixed(5)).join(",")}&longitude=${lot.map(i => pts[i][1].toFixed(5)).join(",")}`, 20000);
       if (!r.ok) throw new Error("No s'han pogut obtenir les cotes");
       const j = await r.json(); lot.forEach((i, n) => out[i][2] = j.elevation[n]);
     }

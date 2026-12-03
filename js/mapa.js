@@ -227,7 +227,7 @@ const mapa = (() => {
     encaixaPts(pts) { if (!pts || !pts.length) return; let s = 90, n = -90, w = 180, e = -180; for (const p of pts) { s = Math.min(s, p[0]); n = Math.max(n, p[0]); w = Math.min(w, p[1]); e = Math.max(e, p[1]); } encaixa({s, n, w, e}); },
     radar: () => radar, opac: () => opac, posaOpac(v) { opac = v; store.set("opacMapa", v); dibuixa(); },
     async posaRadar(on) {
-      if (!on) { radar = null; dibuixa(); return null; }
+      if (!on || !metno.personal()) { radar = null; dibuixa(); return null; }
       const j = await fetch("https://api.rainviewer.com/public/weather-maps.json").then(r => r.json());
       const f = (j.radar && j.radar.past || []).slice(-1)[0]; if (!f) throw new Error(t("Radar no disponible ara mateix"));
       for (const k of [...tiles.keys()]) if (k.startsWith("radar/")) tiles.delete(k);

@@ -140,7 +140,7 @@ const guia = (() => {
     temes.geologia.sort((a, b) => (b.font === "Macrostrat") - (a.font === "Macrostrat"));
     // clima de l'època i informació pràctica
     let clm = null, prac = [];
-    try { const pm = punts.reduce((b2, p) => (p.ele ?? -1e9) > (b2.ele ?? -1e9) ? p : b2, punts[0]); clm = await clima(pm.lat, pm.lon, pm.ele, (ruta.dies[0] && ruta.dies[0].data) || isoAvui()); if (clm) fonts.add("Open-Meteo ERA5"); } catch (er) {}
+    try { const pm = punts.reduce((b2, p) => (p.ele ?? -1e9) > (b2.ele ?? -1e9) ? p : b2, punts[0]); clm = await clima(pm.lat, pm.lon, pm.ele, (ruta.dies[0] && ruta.dies[0].data) || isoAvui()); if (clm) fonts.add(clm.font || "Open-Meteo ERA5"); } catch (er) {}
     try { prac = await viatge(punts, lang); if (prac.length) fonts.add("Wikivoyage"); } catch (er) {}
     prac = [...prac, ...pracWd.slice(0, 5)];
     // associa a cada punt el material a menys de 900 m
@@ -150,8 +150,9 @@ const guia = (() => {
   }
   // Clima habitual per a la data (±4 dies, últims 10 anys, ERA5 via Open-Meteo): útil quan la sortida és fora de la previsió
   async function clima(lat, lon, ele, iso) {
+    if (!metno.ambOpenMeteo()) return metno.clima(lat, lon, ele, iso); // NASA POWER (domini públic)
     const [y, m, d] = iso.split("-").map(Number), any = new Date().getFullYear() - 1;
-    const r = await fetchT(`https://archive-api.open-meteo.com/v1/archive?latitude=${lat.toFixed(3)}&longitude=${lon.toFixed(3)}&elevation=${Math.round(ele || 0)}&start_date=${any - 7}-01-01&end_date=${any}-12-31&daily=temperature_2m_max,temperature_2m_min,precipitation_sum,snowfall_sum,wind_gusts_10m_max&timezone=auto`, 45000);
+    const r = await fetchT(`${metno.omBase("archive-api")}archive?${metno.omQ().slice(1)}&latitude=${lat.toFixed(3)}&longitude=${lon.toFixed(3)}&elevation=${Math.round(ele || 0)}&start_date=${any - 7}-01-01&end_date=${any}-12-31&daily=temperature_2m_max,temperature_2m_min,precipitation_sum,snowfall_sum,wind_gusts_10m_max&timezone=auto`, 45000);
     if (!r.ok) throw new Error("archive " + r.status);
     const dd = (await r.json()).daily, sel = [];
     dd.time.forEach((tm, i) => { const [yy, mm, dy] = tm.split("-").map(Number), dif = Math.abs((Date.UTC(2001, mm - 1, dy) - Date.UTC(2001, m - 1, d)) / 864e5); if (Math.min(dif, 365 - dif) <= 4) sel.push(i); });

@@ -377,7 +377,7 @@ RULES: Use ONLY the data provided (route, state, weather, verified answer). If d
       catch (e) { pas(t("Cobertura: no s'ha pogut calcular ara"), false); }
     }
     // 9. meteo
-    if (on) { try { await meteo.carrega(ruta, ans.filter(Boolean)); pas(t("Previsió meteo per punts i 4 models")); } catch (e) { pas(t("Meteo no disponible ara"), false); } }
+    if (on) { try { await meteo.carrega(ruta, ans.filter(Boolean)); pas(metno.ambOpenMeteo() ? t("Previsió meteo per punts i 4 models") : t("Previsió meteo per punts (MET Norway)")); } catch (e) { pas(t("Meteo no disponible ara"), false); } }
     // 10. textos
     ruta.fitxa = {...(ruta.fitxa || {}), ...fitxaLocal(ruta, ans.filter(Boolean))};
     pas(t("Fitxa: riscos, llindars, material, telèfons, interpretació i briefing"));
@@ -432,7 +432,7 @@ RULES: Use ONLY the data provided (route, state, weather, verified answer). If d
       punts: [{codi: "P0", titol: "short title", explicar: "60–120 words, spoken script for this stop", veure: "what to point at in the landscape", pregunta: "question to ask the group", curiositat: "optional surprising fact"}],
       avisos: ["facts you are not sure about, or that the guide should check on site"]};
     return `You are an experienced mountain guide and heritage interpreter. Write the INTERPRETATION GUIDE for this guided hike, in ${NOM_LANG[LANG]}, following good interpretation practice (Tilden, Sam Ham's TORE: thematic, organised, relevant to the visitors, enjoyable). Tone: warm, precise and professional, for adult clients; short sentences that are easy to say aloud.
-FACTS: use the MATERIAL below as your factual base (collected from Wikipedia, Wikidata, OpenStreetMap, the Macrostrat geological map, iNaturalist observations and ERA5 climate data). You may add well-established facts you are sure about (or that you verify with web search if you have it). Never invent names, dates, legends, species or numbers; if unsure, leave it out or list it in "avisos". Do not change any route figure. No links, no markdown except **bold**.
+FACTS: use the MATERIAL below as your factual base (collected from Wikipedia, Wikidata, OpenStreetMap, the Macrostrat geological map, iNaturalist observations and climate data). You may add well-established facts you are sure about (or that you verify with web search if you have it). Never invent names, dates, legends, species or numbers; if unsure, leave it out or list it in "avisos". Do not change any route figure. No links, no markdown except **bold**.
 STRUCTURE: "fils" = 1 or 2 storylines (a thematic question that ties the day together), each with a piece at 3–6 stops that really relate to it. "punts" = one entry for EVERY point code in "punts" (use the material whose "aprop" is that point; if none, use the landscape, the altitude, the route or general topics of the area).
 ROUTE AND MATERIAL (JSON):
 ${JSON.stringify(dades)}
@@ -469,7 +469,8 @@ ${JSON.stringify(esquema)}`;
   async function demanaJSON(prompt, espera_) {
     for (let k = 0, errs = 0; k < 14; k++) {
       const ac = new AbortController(), tm = setTimeout(() => ac.abort(), 150000); let r;
-      try { r = await fetch(IA_GRATIS, {method: "POST", headers: {"Content-Type": "application/json"}, signal: ac.signal,
+      const pk = (store.get("polClau", "") || "").trim();
+      try { r = await fetch(IA_GRATIS, {method: "POST", headers: {"Content-Type": "application/json", ...(pk ? {Authorization: "Bearer " + pk} : {})}, signal: ac.signal,
         body: JSON.stringify({model: "openai", messages: [{role: "user", content: prompt}], response_format: {type: "json_object"}})}); }
       catch (e) { clearTimeout(tm); if (!navigator.onLine) throw new Error(t("Cal connexió per fer servir la IA gratuïta.")); if (++errs > 3) break; await espera(4000); continue; }
       clearTimeout(tm);

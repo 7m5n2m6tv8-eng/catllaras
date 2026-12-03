@@ -1,13 +1,19 @@
 // Fita · mapa del temps d'Espanya i Europa (estil Windy), sense llibreries.
-// Dades: Open-Meteo (CC BY 4.0), graella regular; costes i fronteres: Natural Earth.
+// Dades: MET Norway (CC BY 4.0, gratuït també comercial) o Open-Meteo amb clau comercial; costes i fronteres: Natural Earth.
 // Capes: vent amb partícules animades, ratxes, pluja, núvols, temperatura i pressió; isòbares, anticiclons (A),
 // depressions (B) i fronts estimats (a partir del gradient de temperatura a 850 hPa i del vent: no és l'anàlisi oficial).
 "use strict";
 const temps = (() => {
-  const VISTES = {
+  const VISTES_OM = {
     eu: {lon0: -26, lat0: 33, d: 2.5, nx: 27, ny: 15, k: 6},   // Europa: -26…39 °E, 33…68 °N (405 punts)
     es: {lon0: -10, lat0: 35, d: .75, nx: 21, ny: 13, k: 6}    // Espanya i Balears: -10…5 °E, 35…44 °N (273 punts)
   };
+  // amb MET Norway (un punt per petició) la graella és més ampla: 112 i 77 punts
+  const VISTES_MET = {
+    eu: {lon0: -26, lat0: 33, d: 5, nx: 14, ny: 8, k: 12},
+    es: {lon0: -10, lat0: 35, d: 1.5, nx: 11, ny: 7, k: 12}
+  };
+  const VISTES = new Proxy({}, {get: (o, k) => (metno.ambOpenMeteo() ? VISTES_OM : VISTES_MET)[k]});
   const VARS = "pressure_msl,temperature_2m,temperature_850hPa,wind_speed_10m,wind_direction_10m,wind_gusts_10m,wind_speed_850hPa,wind_direction_850hPa,precipitation,cloud_cover";
   const CLAU = ["p", "t", "t8", "ws", "wd", "wg", "w8", "d8", "pr", "cc"], CACHE = "fita-temps-v1";
   let vista = store.get("tempsVista", "es"), capa = store.get("tempsCapa", "vent"), ops = Object.assign({iso: true, ad: true, fro: true, part: true}, store.get("tempsOps", {}));
@@ -20,20 +26,39 @@ const temps = (() => {
   const gx2lon = x => G().lon0 + x / (NXU() - 1) * (G().nx - 1) * G().d, gy2lat = y => G().lat0 + y / (NYU() - 1) * (G().ny - 1) * G().d;
 
   // ---------- dades ----------
-  async function carrega() {
+  // MET Norway: cada punt de la graella per separat; la temperatura i el vent a 850 hPa (fronts) s'estimen des de la superfície
+  async function carregaMet(g, la, lo, onPas) {
+    const R = await metno.molts(la.map((_, i) => i), i => metno.punt(+la[i], +lo[i]), 6, onPas);
+    const ok = R.find(Boolean); if (!ok) throw new Error("MET Norway");
+    const t0 = Date.now() - 3 * 3600e3, T = ok.properties.timeseries.map(e => new Date(e.time)).filter(d => d.getTime() >= t0 && d.getTime() < Date.now() + 5 * 864e5 && (d.getUTCHours() % 3 === 0));
+    const at = (r, tm) => { if (!r) return null; const S = r.properties.timeseries; let b = null; for (const e of S) { const d = new Date(e.time); if (d <= tm) b = e; else break; } return b; };
+    const dd = {ts: Date.now(), vista, n: la.length, font: "MET Norway", t: T.map(d => d.getFullYear() + "-" + pad2(d.getMonth() + 1) + "-" + pad2(d.getDate()) + "T" + pad2(d.getHours()) + ":00"), el: R.map(r => r ? Math.round(r.geometry.coordinates[2] || 0) : 0), v: {}};
+    CLAU.forEach(k => { dd.v[k] = []; });
+    for (const tm of T) {
+      const fila = {}; CLAU.forEach(k => { fila[k] = []; });
+      R.forEach((r, i) => { const e = at(r, tm), d = e && e.data.instant.details, b = e && (e.data.next_1_hours || e.data.next_6_hours), alt = dd.el[i];
+        const ws = d ? (d.wind_speed || 0) * 3.6 : null, pr = b ? (b.details.precipitation_amount || 0) * (e.data.next_1_hours ? 3 : .5) : 0;
+        const v = d ? {p: d.air_pressure_at_sea_level, t: d.air_temperature, t8: d.air_temperature - .0065 * (1460 - alt), ws, wd: d.wind_from_direction, wg: d.wind_speed_of_gust != null ? d.wind_speed_of_gust * 3.6 : ws * 1.5, w8: ws * 1.3, d8: d.wind_from_direction, pr, cc: d.cloud_area_fraction} : {};
+        CLAU.forEach(k => fila[k].push(v[k] == null ? null : Math.round(v[k] * 10) / 10)); });
+      CLAU.forEach(k => dd.v[k].push(fila[k]));
+    }
+    return dd;
+  }
+  async function carrega(onPas) {
     const g = G(), la = [], lo = [];
     for (let y = 0; y < g.ny; y++) for (let x = 0; x < g.nx; x++) { la.push((g.lat0 + y * g.d).toFixed(2)); lo.push((g.lon0 + x * g.d).toFixed(2)); }
-    const u = `https://api.open-meteo.com/v1/forecast?latitude=${la.join(",")}&longitude=${lo.join(",")}&hourly=${VARS}&forecast_days=5&timezone=auto&wind_speed_unit=kmh`;
+    if (!metno.ambOpenMeteo()) { const dd = await carregaMet(g, la, lo, onPas); try { const c = await caches.open(CACHE); await c.put("/temps-" + vista, new Response(JSON.stringify(dd))); } catch (e) {} D = dd; camps = {}; step = pasDefecte(); return D; }
+    const u = `${metno.omBase("api")}forecast?${metno.omQ().slice(1)}&latitude=${la.join(",")}&longitude=${lo.join(",")}&hourly=${VARS}&forecast_days=5&timezone=auto&wind_speed_unit=kmh`;
     const r = await fetchT(u, 90000); if (!r.ok) throw new Error("Open-Meteo " + r.status);
     let j = await r.json(); j = Array.isArray(j) ? j : [j];
     const T = j[0].hourly.time, ix = []; T.forEach((t, i) => { if (+t.slice(11, 13) % 3 === 0) ix.push(i); });
-    const noms = VARS.split(","), dd = {ts: Date.now(), vista, t: ix.map(i => T[i]), el: j.map(a => Math.round(a.elevation || 0)), v: {}};
+    const noms = VARS.split(","), dd = {ts: Date.now(), vista, n: la.length, font: "Open-Meteo", t: ix.map(i => T[i]), el: j.map(a => Math.round(a.elevation || 0)), v: {}};
     noms.forEach((n, k) => { dd.v[CLAU[k]] = ix.map(i => j.map(a => { const h = a.hourly[n]; let v = h[i]; if (n === "precipitation") v = (h[i] || 0) + (h[i - 1] || 0) + (h[i - 2] || 0); return v == null ? null : Math.round(v * 10) / 10; })); });
     try { const c = await caches.open(CACHE); await c.put("/temps-" + vista, new Response(JSON.stringify(dd))); } catch (e) {}
     D = dd; camps = {}; step = pasDefecte(); return D;
   }
-  async function desat() { try { const c = await caches.open(CACHE), r = await c.match("/temps-" + vista); if (r) { D = await r.json(); camps = {}; step = pasDefecte(); } else D = null; } catch (e) { D = null; } return D; }
-  function pasDefecte() { if (!D) return 0; const ara = new Date(), iso = ara.getFullYear() + "-" + pad2(ara.getMonth() + 1) + "-" + pad2(ara.getDate()) + "T" + pad2(Math.floor(ara.getHours() / 3) * 3) + ":00"; const i = D.t.indexOf(iso); return i >= 0 ? i : 0; }
+  async function desat() { try { const c = await caches.open(CACHE), r = await c.match("/temps-" + vista); if (r) { D = await r.json(); if (D.n !== G().nx * G().ny) D = null; else { camps = {}; step = pasDefecte(); } } else D = null; } catch (e) { D = null; } return D; }
+  function pasDefecte() { if (!D) return 0; if (D.font === "MET Norway") { const ara = Date.now(); let b = 0, bd = Infinity; D.t.forEach((x, i) => { const dd = Math.abs(new Date(x) - ara); if (dd < bd) { bd = dd; b = i; } }); return b; } const ara = new Date(), iso = ara.getFullYear() + "-" + pad2(ara.getMonth() + 1) + "-" + pad2(ara.getDate()) + "T" + pad2(Math.floor(ara.getHours() / 3) * 3) + ":00"; const i = D.t.indexOf(iso); return i >= 0 ? i : 0; }
 
   // ---------- camps interpolats ----------
   const cr = (p0, p1, p2, p3, t) => p1 + 0.5 * t * (p2 - p0 + t * (2 * p0 - 5 * p1 + 4 * p2 - p3 + t * (3 * (p1 - p2) + p3 - p0)));
@@ -208,7 +233,7 @@ const temps = (() => {
     init(c, cb) { cv = c; ctx = cv.getContext("2d"); onInfo = cb; cv.addEventListener("click", info); window.addEventListener("resize", () => { if (cv.offsetParent) pinta(); }); },
     async mostra() { if (!D || D.vista !== vista) await desat(); pinta(); return D; },
     atura() { if (anim) cancelAnimationFrame(anim); anim = null; if (playT) { clearInterval(playT); playT = null; } },
-    async actualitza() { await carrega(); pinta(); return D; },
+    async actualitza(onPas) { await carrega(onPas); pinta(); return D; }, font: () => D && D.font || "Open-Meteo",
     dades: () => D, edat: () => D ? Math.round((Date.now() - D.ts) / 60000) : null,
     pas: () => step, passos: () => D ? D.t.length : 0, hora: i => D ? D.t[i ?? step] : null,
     posaPas(i) { if (!D) return; step = Math.max(0, Math.min(D.t.length - 1, i)); pinta(); },

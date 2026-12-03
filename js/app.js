@@ -1,7 +1,7 @@
 // Fita · aplicació: biblioteca de rutes, importació de GPX, pantalles (Ara, Mapa, Guia, Fitxa, Meteo, 112),
 // assistent IA, edició de la fitxa, impressió i mode prova. Tots els textos passen per t() (5 idiomes).
 "use strict";
-const VERSIO = "2.1.0";
+const VERSIO = "3.0.0";
 let R = null, ANS = [], D = 0, PLA = "A", VISTA = store.get("vista", "rutes"), LLISTA = [], estatOff = null, perfilAra = null, perfilFitxa = null;
 let tramDe = "pos", tramA = null, temaGuia = store.get("temaGuia", "aprop");
 const C = id => document.getElementById(id);
@@ -123,6 +123,7 @@ function catDeNom(n, sym = "") {
     : /\b(refugi|refugio|xalet|hut|cabana|cabaña|barraca|refuge|hütte|rifugio)\b/.test(s) ? "refugi" : /\b(mirador|viewpoint|aussicht|belvédère|belvedere)\b/.test(s) ? "mirador" : /\b(poble|pueblo|village|monestir|esglesia|ermita|dorf|église)\b/.test(s) ? "poble" : /\b(pas|grimpada|via ferrata|cadena|corda|klettersteig)\b/.test(s) ? "pas" : "punt";
 }
 async function creaRuta() {
+  if (!llicencia.potCrear(LLISTA.length)) return legal.obrePro(t("Has arribat a les {0} rutes de la versió gratuïta.", FITA_CONFIG.rutesGratis));
   const p = pendents, rols = $$("[data-rol]").map(s => s.value), data = C("imData").value || isoAvui(), hora = C("imHora").value || "09:00", dies = [];
   p.tracks.forEach((x, i) => { const r = rols[i]; if (r[0] === "D") { const k = +r.slice(1) - 1; (dies[k] = dies[k] || {pts: [], nom: ""}); dies[k].pts.push(...x.pts); dies[k].nom = dies[k].nom || x.nom; } });
   const dd = dies.filter(Boolean); if (!dd.length) { avis(t("Cal com a mínim un track com a dia."), "bad"); return; }
@@ -475,6 +476,7 @@ async function rebRuta(text) {
   let o; try { o = JSON.parse(text); } catch (e) { throw new Error(t("No és una còpia de Fita")); }
   const r = o && o.ruta ? o.ruta : o; if (!r || !Array.isArray(r.dies) || !r.dies.length) throw new Error(t("No és una còpia de Fita"));
   const ja = r.id && await db.una(r.id);
+  if (!ja && !llicencia.potCrear(LLISTA.length)) return legal.obrePro(t("Has arribat a les {0} rutes de la versió gratuïta.", FITA_CONFIG.rutesGratis));
   if (ja && !confirm(t("Ja tens aquesta ruta («{0}»). La vols substituir? (Cancel·la per afegir-la com a còpia)", ja.nom))) { r.id = uid(); r.nom += " (" + t("rebuda") + ")"; }
   r.id = r.id || uid(); r.creat = r.creat || Date.now();
   await db.desa(r); await carregaLlista(); await obre(r.id, "fitxa"); avis(t("Ruta «{0}» afegida amb els plans, la guia i les fitxes", r.nom));
@@ -523,10 +525,10 @@ function pintaTempsUI() {
   const esc2 = temps.escala(), u = {vent: "km/h", ratxes: "km/h", temp: "°C", pluja: "mm/3h", nuvols: "%", pressio: "hPa"}[temps.capa()];
   C("tmEsc").innerHTML = `<div class="esc" style="background:linear-gradient(90deg,${esc2.map(e => `rgba(${e[1][0]},${e[1][1]},${e[1][2]},${e[1][3] ?? 1})`).join(",")})"></div><div class="fila xs mut" style="justify-content:space-between"><span>${esc2[0][0]}</span><span>${u}</span><span>${esc2[esc2.length - 1][0]}</span></div>`;
   const dd = temps.dades(); C("tmSl").max = Math.max(0, temps.passos() - 1); C("tmSl").value = temps.pas(); C("tmHora").textContent = dd ? new Date(temps.hora()).toLocaleString(LOCALE[LANG], {weekday: "short", hour: "2-digit", minute: "2-digit"}) : "";
-  const ed = temps.edat(); C("tmEstat").textContent = (ed != null ? t("Dades d'Open-Meteo baixades fa {0}.", fmtDur(ed)) + " " : t("Sense dades desades.") + " ") + t("Els fronts són estimats (gradient de temperatura a 850 hPa i vent), no l'anàlisi oficial.");
+  const ed = temps.edat(); C("tmEstat").textContent = (ed != null ? t("Dades de {0} baixades fa {1}.", temps.font(), fmtDur(ed)) + " " : t("Sense dades desades.") + " ") + t("Els fronts són estimats (gradient de temperatura a 850 hPa i vent), no l'anàlisi oficial.");
 }
 async function mostraTemps() { await temps.mostra(); pintaTempsUI(); if (!temps.dades() && navigator.onLine) actualitzaTemps(); }
-async function actualitzaTemps() { C("tmAct").disabled = true; C("tmEstat").textContent = t("Baixant el mapa del temps…"); try { await temps.actualitza(); } catch (e) { avis(t("No s'ha pogut actualitzar"), "bad"); } C("tmAct").disabled = false; pintaTempsUI(); }
+async function actualitzaTemps() { C("tmAct").disabled = true; C("tmEstat").textContent = t("Baixant el mapa del temps…"); try { await temps.actualitza((a, b) => { C("tmEstat").textContent = t("Baixant el mapa del temps… {0}/{1} punts", a, b); }); } catch (e) { avis(t("No s'ha pogut actualitzar"), "bad"); } C("tmAct").disabled = false; pintaTempsUI(); }
 
 // ---------- 112 ----------
 const PROTO = () => `<h2>${t("Protocol PAS")}</h2><ol style="padding-left:20px;margin:4px 0"><li><b>${t("Protegir")}</b> ${t("el grup i la víctima: fora de perill, no fer més víctimes.")}</li><li><b>${t("Avisar")}</b> ${t("al 112: on (codi del punt i coordenades), què ha passat, quantes persones, estat i accés.")}</li><li><b>${t("Socórrer")}</b>: ${t("víctima calenta i aïllada de terra, telèfon lliure i amb bateria.")}</li></ol>
@@ -585,7 +587,7 @@ async function obreCapes() {
   C("capesCos").innerHTML = `<button class="btn sm ghost tanca" data-tanca="fCapes">${svgI("x")}</button><h1 class="titol" style="font-size:20px">${t("Mapa")}</h1>
     <div class="sec">${t("Capa base")}</div><div class="seg" style="flex-wrap:wrap">${Object.entries(mapa.CAPES).map(([k, v]) => `<button data-capa="${k}" class="${k === c ? "on" : ""}">${v.nom}</button>`).join("")}</div>
     <div class="sec">${t("Opacitat del mapa base")}</div><input type="range" id="capOpac" min="0.3" max="1" step="0.05" value="${mapa.opac()}" style="width:100%">
-    <div class="sec">${t("Radar de pluja")}</div><div class="fila" style="margin-bottom:8px"><label class="fila small"><input type="checkbox" id="capRadar" ${mapa.radar() ? "checked" : ""} style="width:18px;height:18px"> ${t("Mostrar el radar (RainViewer, darrera imatge)")}</label><span class="xs mut" id="radarHora">${mapa.radar() ? new Date(mapa.radar().ts).toLocaleTimeString(LOCALE[LANG], {hour: "2-digit", minute: "2-digit"}) : ""}</span></div>
+    <div class="sec">${t("Radar de pluja")}</div>${metno.personal() ? `<div class="fila" style="margin-bottom:8px"><label class="fila small"><input type="checkbox" id="capRadar" ${mapa.radar() ? "checked" : ""} style="width:18px;height:18px"> ${t("Mostrar el radar (RainViewer, darrera imatge)")}</label><span class="xs mut" id="radarHora">${mapa.radar() ? new Date(mapa.radar().ts).toLocaleTimeString(LOCALE[LANG], {hour: "2-digit", minute: "2-digit"}) : ""}</span></div>` : `<div class="fila" style="margin-bottom:4px"><a class="btn sm ghost" href="https://www.aemet.es/es/eltiempo/observacion/radar" target="_blank" rel="noopener">AEMET ↗</a><a class="btn sm ghost" href="https://www.meteo.cat/observacions/radar" target="_blank" rel="noopener">Meteocat ↗</a></div><p class="xs mut" style="margin:0 0 8px">${t("El radar sobre el mapa (RainViewer) només es permet en ús personal. En ús professional, obre el radar oficial.")}</p>`}
     <div class="sec">${t("Track")}</div><div class="seg"><button data-estil="pendent" class="${mapa.estil() === "pendent" ? "on" : ""}">${t("Per pendent")}</button><button data-estil="dia" class="${mapa.estil() !== "pendent" ? "on" : ""}">${t("Per dia")}</button></div>
     <div class="sec">${t("Cobertura mòbil")}</div><div class="fila" style="margin-bottom:8px">${cob ? `<button class="btn sm" id="capCob">${t("Mostrar / amagar")}</button>` : `<button class="btn sm" data-ves="sos">${t("Calcular a la pestanya 112")}</button>`}${R && an() && cobertura.aCatalunya(an().pts[0][0], an().pts[0][1]) ? `<label class="fila small"><input type="checkbox" id="capCat" ${mapa.cobCat() ? "checked" : ""} style="width:18px;height:18px"> ${t("112 Generalitat")}</label>` : ""}</div>
     <div class="llegenda" style="margin-bottom:12px"><span><i class="pend" style="background:#2e9d57"></i>&lt;8 %</span><span><i class="pend" style="background:#c8b400"></i>8–15 %</span><span><i class="pend" style="background:#e67e22"></i>15–25 %</span><span><i class="pend" style="background:#d63a2a"></i>25–35 %</span><span><i class="pend" style="background:#7a1d6e"></i>&gt;35 %</span><span>◆ ${t("decisió")}</span><span style="color:#e67e22">┅ ${t("pla B")}</span><span style="color:#e11d48">━ ${t("gravat")}</span></div>
@@ -599,7 +601,7 @@ async function obreCapes() {
   if (C("capCob")) C("capCob").onclick = () => { const on = !mapa._cobOn; mapa._cobOn = on; mapa.setCob(on ? cob : null); };
   if (C("capCat")) C("capCat").onchange = e => mapa.posaCobCat(e.target.checked);
   C("capOpac").oninput = e => mapa.posaOpac(+e.target.value);
-  C("capRadar").onchange = async e => { try { const r = await mapa.posaRadar(e.target.checked); C("radarHora").textContent = r ? new Date(r.ts).toLocaleTimeString(LOCALE[LANG], {hour: "2-digit", minute: "2-digit"}) : ""; } catch (x) { e.target.checked = false; avis(x.message, "bad"); } };
+  if (C("capRadar")) C("capRadar").onchange = async e => { try { const r = await mapa.posaRadar(e.target.checked); C("radarHora").textContent = r ? new Date(r.ts).toLocaleTimeString(LOCALE[LANG], {hour: "2-digit", minute: "2-digit"}) : ""; } catch (x) { e.target.checked = false; avis(x.message, "bad"); } };
 }
 
 // ---------- Plans de la ruta (panell del mapa): veure, centrar, seguir, treure, dibuixar, regenerar i proposar amb IA ----------
@@ -760,6 +762,10 @@ function lliga() {
   C("cfgLang").innerHTML = Object.entries(IDIOMES).map(([k, v]) => `<option value="${k}" ${k === LANG ? "selected" : ""}>${v}</option>`).join("");
   C("cfgLang").onchange = async e => { posaIdioma(e.target.value); if (R) { ANS = analitzaRuta(R); } pintaTot(); pintaEstatIA(); if (R && R.fitxa && R.fitxa.generat && R.fitxa.generat.lang !== LANG) avis(t("Per tenir la fitxa i la guia en aquest idioma, torna a generar-les."), "warn"); };
   C("segTema").onclick = e => { const b = e.target.closest("button"); if (!b) return; store.set("tema", b.dataset.v); aplicaTema(); setTimeout(pintaTot, 50); };
+  const pintaUs = () => { const u = metno.us(); $$("#segUs button").forEach(b => b.classList.toggle("on", b.dataset.v === u)); C("usInfo").textContent = u === "pro" ? t("Professional: meteo de MET Norway (o Open-Meteo amb la teva clau), clima de NASA POWER, radar i fronts als webs oficials. Tot permès per a ús comercial.") : t("Personal: també Open-Meteo gratuït (4 models), el radar de RainViewer i els fronts del Met Office dins l'app. No ho facis servir per guiar clients."); C("omClau").value = store.get("omClau", ""); C("polClau").value = store.get("polClau", ""); };
+  pintaUs();
+  C("segUs").onclick = e => { const b = e.target.closest("button"); if (!b) return; store.set("usDades", b.dataset.v); pintaUs(); avis(t("Desat. Actualitza la meteo per aplicar-ho.")); };
+  C("clausDesa").onclick = () => { store.set("omClau", C("omClau").value.trim()); store.set("polClau", C("polClau").value.trim()); avis(t("Desat")); };
   C("segMotor").onclick = e => { const b = e.target.closest("button"); if (!b) return; ia.posaCfg({motor: b.dataset.v}); pintaEstatIA(); };
   C("iaDesa").onclick = () => { const v = C("iaClau").value.trim(), c = {web: C("iaWeb").checked}; if (v && !v.startsWith("••")) c.clau = v; ia.posaCfg(c); pintaEstatIA(); avis(t("Desat")); };
   C("iaTreu").onclick = () => { ia.posaCfg({clau: ""}); pintaEstatIA(); avis(t("Clau treta")); };
@@ -786,7 +792,9 @@ function caminada() {
 
 // ---------- Inici ----------
 async function inicia() {
-  aplicaIdioma(); aplicaTema(); C("ver").textContent = VERSIO;
+  aplicaIdioma(); aplicaTema(); C("ver").textContent = VERSIO; window.VERSIO_APP = VERSIO;
+  C("btLegal").onclick = legal.obre; C("btPro").onclick = () => legal.obrePro(); C("btPro").style.display = llicencia.actiu() ? "" : "none";
+  legal.primerCop(); llicencia.revisa();
   mapa.init(C("mapcv")); editor.init(); temps.init(C("tmCv"), (inf, pas) => { if (pas != null) { pintaTempsUI(); return; } if (!inf) return; C("tmInfo").innerHTML = `<b>${inf.lat.toFixed(2)}, ${inf.lon.toFixed(2)}</b> · ${Math.round(inf.t)} °C · ${t("vent")} ${Math.round(inf.ws)} km/h ${cardinal(inf.dir)} · ${t("ratxes")} ${Math.round(inf.wg)} · ${t("pluja")} ${fmtNum(inf.pr, 1)} mm · ${t("núvols")} ${Math.round(inf.cc)} % · ${Math.round(inf.p)} hPa · T850 ${Math.round(inf.t8)} °C`; });
   lliga();
   ia.font(() => R && an() ? {ruta: R, an: an(), d: D, seg: seguiment.calcula(anPla() || an()), ara: seguiment.ara(), fase: fase(), pla: PLA === "A" ? null : PLA} : null);
