@@ -219,6 +219,12 @@ const guia = (() => {
   ];
   function fils(G, an) {
     if (!G || !an) return [];
+    // si una IA externa ha redactat els fils, es fan servir els seus (lligats als punts de la ruta)
+    if (G.ia && G.ia.fils && G.ia.fils.length) {
+      const C = ["#1f6fd1", "#9a3412"], F = G.ia.fils.map((f, k) => ({id: "ia" + k, q: f.pregunta, col: C[k % 2], intro: f.intro, tancament: f.tancament, ia: true,
+        parades: f.parades.map(p => { const w = an.wpts.find(x => x.codi === p.codi); return w ? {id: w.id, codi: w.codi, nom: w.nom, t: w.t, titol: p.titol, text: p.peca} : null; }).filter(Boolean)})).filter(f => f.parades.length);
+      if (F.length) return F;
+    }
     const W = an.wpts, cands = [], presos = new Set(); // cada peça només pot ser d'un fil (els més concrets trien primer)
     for (const F of FILS) {
       const items = F.temes.flatMap(k => (G.temes[k] || []).map(x => ({...x, tema: k}))).filter(x => (x.text || "").length > 40 && !presos.has(x.titol) && (!F.kw || F.kw.test(x.titol + " " + x.text)));

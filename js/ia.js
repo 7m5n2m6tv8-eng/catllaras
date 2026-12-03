@@ -388,6 +388,52 @@ RULES: Use ONLY the data provided (route, state, weather, verified answer). If d
     if (!aplicaClaude.extern) f.generat = {...f.generat, claude: true, model: MODEL};
   }
   // ---------- Pont amb qualsevol IA de xat gratuïta (ChatGPT, Claude, Gemini, Grok…): copiar i enganxar ----------
+  // ---------- Guia d'interpretació redactada per una IA de xat gratuïta (copiar i enganxar) ----------
+  // Se li passa tot el material que Fita ha recollit (amb fonts i el punt més proper) perquè el redacti com un guia intèrpret professional.
+  const TEMES_G = ["historia", "llegendes", "arqueologia", "paleontologia", "geologia", "flora", "fauna", "natura"];
+  function promptGuia(ruta, ans) {
+    const g = ruta.guia, W = ans.flatMap((a, d) => a ? a.wpts.map(w => ({...w, d})) : []);
+    const prop = x => { if (x.lat == null) return ""; let b = null, bd = 2500; for (const w of W) { const dd = hav(w.lat, w.lon, x.lat, x.lon); if (dd < bd) { bd = dd; b = w; } } return b ? `${b.codi} (${Math.round(bd)} m)` : ""; };
+    const material = {};
+    let pressupost = 15000; // caràcters de material (cap xat gratuït té problemes amb aquesta mida)
+    for (const k of TEMES_G) {
+      const L = (g && g.temes[k] || []).filter(x => x.titol).sort((a, b) => (b.text || "").length - (a.text || "").length).slice(0, k === "flora" || k === "fauna" ? 14 : 10);
+      material[k] = L.map(x => { const txt = (x.text || "").replace(/\s+/g, " ").slice(0, Math.max(80, Math.min(420, pressupost / 30))); pressupost -= txt.length; return {nom: x.titol, dada: x.meta || undefined, text: txt || undefined, font: x.font || undefined, aprop: prop(x) || undefined}; });
+    }
+    const dades = {ruta: ruta.nom, data: ruta.dies[0] && ruta.dies[0].data, pais: ans[0] ? paisDe(ans[0].pts[0][0], ans[0].pts[0][1]) : "",
+      espais_protegits: (ruta.osm && ruta.osm.protegits || []).map(p => p.nom).slice(0, 8), senders: g && g.resums ? g.resums.senders || "" : "", clima: g && g.resums ? g.resums.clima || "" : "",
+      punts: W.map(w => ({codi: w.codi, nom: w.nom, alcada: w.ele != null ? Math.round(w.ele) : undefined, km: +(w.m / 1000).toFixed(1), hora: fmtHora(w.t), dia: ruta.dies.length > 1 ? w.d + 1 : undefined})),
+      material};
+    const esquema = {zona: "80–120 words: overview of the area for the group",
+      temes: Object.fromEntries(TEMES_G.map(k => [k, {text: "120–220 words, organised and concrete (names, dates, ages, species); \"\" if there is nothing reliable", claus: ["3–5 short key facts"], fonts: ["source names used"]}])),
+      fils: [{pregunta: "thematic question that runs through the whole day", intro: "2–3 sentences to open it at the start", parades: [{codi: "P2", titol: "short title", peca: "40–70 words: the piece this stop adds"}], tancament: "2–3 sentences to close it at the end"}],
+      punts: [{codi: "P0", titol: "short title", explicar: "60–120 words, spoken script for this stop", veure: "what to point at in the landscape", pregunta: "question to ask the group", curiositat: "optional surprising fact"}],
+      avisos: ["facts you are not sure about, or that the guide should check on site"]};
+    return `You are an experienced mountain guide and heritage interpreter. Write the INTERPRETATION GUIDE for this guided hike, in ${NOM_LANG[LANG]}, following good interpretation practice (Tilden, Sam Ham's TORE: thematic, organised, relevant to the visitors, enjoyable). Tone: warm, precise and professional, for adult clients; short sentences that are easy to say aloud.
+FACTS: use the MATERIAL below as your factual base (collected from Wikipedia, Wikidata, OpenStreetMap, the Macrostrat geological map, iNaturalist observations and ERA5 climate data). You may add well-established facts you are sure about (or that you verify with web search if you have it). Never invent names, dates, legends, species or numbers; if unsure, leave it out or list it in "avisos". Do not change any route figure. No links, no markdown except **bold**.
+STRUCTURE: "fils" = 1 or 2 storylines (a thematic question that ties the day together), each with a piece at 3–6 stops that really relate to it. "punts" = one entry for EVERY point code in "punts" (use the material whose "aprop" is that point; if none, use the landscape, the altitude, the route or general topics of the area).
+ROUTE AND MATERIAL (JSON):
+${JSON.stringify(dades)}
+
+ANSWER ONLY with one JSON object (no text before or after) with exactly this shape:
+${JSON.stringify(esquema)}`;
+  }
+  function aplicaGuia(ruta, ans, text) {
+    const i = text.indexOf("{"), j = text.lastIndexOf("}"); if (i < 0 || j < i) throw new Error(t("No hi ha cap JSON a la resposta."));
+    let o; try { o = JSON.parse(text.slice(i, j + 1)); } catch (e) { throw new Error(t("La resposta no és un JSON vàlid: torna-la a demanar.")); }
+    if (!o || typeof o !== "object") throw new Error(t("La resposta no és un JSON vàlid: torna-la a demanar."));
+    if (!ruta.guia) throw new Error(t("Primer prepara la guia amb connexió."));
+    const net = (v, n = 2500) => typeof v === "string" ? v.replace(/<[^>]*>/g, "").trim().slice(0, n) : "", llista = (v, n = 8) => Array.isArray(v) ? v.map(x => net(x, 300)).filter(Boolean).slice(0, n) : [];
+    const codis = new Set(ans.flatMap(a => a ? a.wpts.map(w => w.codi) : []));
+    const temes = {}; for (const k of TEMES_G) { const x = o.temes && o.temes[k]; if (x && net(x.text)) temes[k] = {text: net(x.text, 4000), claus: llista(x.claus, 6), fonts: llista(x.fonts, 8)}; }
+    const fils = (Array.isArray(o.fils) ? o.fils : []).slice(0, 2).map(f => ({pregunta: net(f.pregunta, 300), intro: net(f.intro, 800), tancament: net(f.tancament, 800),
+      parades: (Array.isArray(f.parades) ? f.parades : []).filter(p => p && codis.has(String(p.codi).trim())).slice(0, 8).map(p => ({codi: String(p.codi).trim(), titol: net(p.titol, 120), peca: net(p.peca, 900)}))})).filter(f => f.pregunta && f.parades.length);
+    const punts = {}; (Array.isArray(o.punts) ? o.punts : []).forEach(p => { const c = p && String(p.codi).trim(); if (!codis.has(c)) return; punts[c] = {titol: net(p.titol, 120), explicar: net(p.explicar, 1500), veure: net(p.veure, 400), pregunta: net(p.pregunta, 300), curiositat: net(p.curiositat, 500)}; });
+    const n = Object.keys(temes).length + Object.keys(punts).length;
+    if (!n) throw new Error(t("La resposta no té cap text de la guia. Torna-la a demanar."));
+    ruta.guia.ia = {ts: Date.now(), lang: LANG, zona: net(o.zona, 1500), temes, fils, punts, avisos: llista(o.avisos, 10)};
+    return {temes: Object.keys(temes).length, punts: Object.keys(punts).length, fils: fils.length};
+  }
   function promptExtern(ruta, ans) {
     const dades = {ruta: ruta.nom, estat: ans.map((an, d) => an ? estatText({ruta, an, d, fase: {txt: ""}, ara: 0}) : "").filter(Boolean), espais: (ruta.osm && ruta.osm.protegits || []).map(p => p.nom), senders: ruta.guia && ruta.guia.resums ? ruta.guia.resums.senders || "" : "", codis: ans.flatMap(a => a ? a.wpts.map(w => w.codi + " " + w.nom) : [])};
     return `${CONEIXEMENT()}\n\nTASK: You are helping prepare the professional route sheet for this hike. Research what you know about the area (history, legends, archaeology, palaeontology, geology, flora, fauna, protected-area rules, access, risks) and write the texts in ${NOM_LANG[LANG]}. Do NOT change any figure (distances, times, cut-offs). If you are not sure of a fact, leave it out.\n\nROUTE DATA:\n${JSON.stringify(dades)}\n\nANSWER ONLY with one JSON object (no text before or after) with exactly these keys: ${JSON.stringify(ESQUEMA)}\n- "punts": one entry for EVERY point code listed in "codis", with "explicar" (2–4 sentences to tell the group), "pregunta" for the group and "seguretat" (empty if none).`;
@@ -405,7 +451,7 @@ RULES: Use ONLY the data provided (route, state, weather, verified answer). If d
     return j2.punts.length;
   }
   return {
-    promptExtern, aplicaExtern,
+    promptExtern, aplicaExtern, promptGuia, aplicaGuia,
     local, pregunta, generaFitxa, estatText, md, nomPla, paisDe, EMERG,
     font(fn) { fonts = fn; }, cfg: () => ({...cfg}), posaCfg(c) { cfg = {...cfg, ...c}; store.set("ia", cfg); sessioDisp = null; },
     dispDisponible, carregaLLM, llmCarregat: () => !!llm, oblida() { historial = []; },
