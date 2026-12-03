@@ -1,6 +1,6 @@
 # Fita · pasos para venderla
 
-Lo que ya está hecho en la app (versión 3.0.0):
+Lo que ya está hecho en la app (versión 3.1.0):
 
 - **Datos con uso comercial permitido** (modo «Profesional», por defecto): meteo de MET Norway, clima de NASA POWER, caminos de OpenStreetMap (Private.coffee y OpenFreeMap), mapas oficiales. El radar y los frentes se abren en las webs oficiales (AEMET, Meteocat, Met Office, DWD).
 - **Modo «Personal»** (Ajustes → Datos y licencias): permite además Open-Meteo gratuito, el radar de RainViewer y los frentes del Met Office dentro de la app. Solo para uso sin ánimo de lucro.
@@ -8,6 +8,7 @@ Lo que ya está hecho en la app (versión 3.0.0):
 - **Licencias Pro** preparadas pero **apagadas**: versión gratuita limitada a 2 rutas y pantalla «Fita Pro» para activar la clave. Mientras no las actives, todo sigue siendo gratis para todos.
 - **Aviso legal, privacidad y créditos** dentro de la app, y aviso de seguridad la primera vez que se abre.
 - **Enviar rutas** completas a otros guías (archivo `.fita.json`).
+- **Tres planes (simulados)**: Gratis (2 rutas, crear y seguir rutas, GPX, meteo del día), Plus 19,99 €/año (rutas ilimitadas y mapas sin conexión) y Guía Pro 79 €/año (todo). Prueba de 14 días de Guía Pro. Pantalla «Planes» con la comparativa y un **simulador** para ver la app como cada cliente (botón ⭐ en Rutas). Los precios están en `js/plans.js` (`PREUS`).
 
 Lo que tienes que hacer tú, por orden:
 
@@ -71,7 +72,13 @@ Ahora el código está público en GitHub. Para que no te lo copien:
 - **Pollinations** (IA automática): sus condiciones para uso comercial no están claras. Lo más seguro es registrarte en https://enter.pollinations.ai y poner tu clave en Ajustes, o usar el modo «copiar en tu chat».
 - **iNaturalist**: se usa poco (una consulta por ruta). Si la app crece mucho, escríbeles para confirmar que les parece bien.
 
-## 7. Precio (ideas, no recomendaciones cerradas)
-- **Gratis**: 2 rutas con todas las funciones (para que la prueben).
-- **Pro**: suscripción anual por guía o pago único. Compara con lo que cuestan apps profesionales de montaña (TwoNav, Wikiloc Premium…) y pregunta a los guías de las pruebas cuánto pagarían.
-- **Empresas**: varias licencias con descuento (en Lemon Squeezy puedes subir el «activation limit» de una clave o vender paquetes).
+## 7. Planes y precios (decididos, de momento simulados)
+| | Gratis | Plus | Guía Pro |
+|---|---|---|---|
+| Precio | 0 € | 19,99 €/año | 79 €/año (lanzamiento: 49 €/año para los 100 primeros guías) |
+| Rutas | 2 | Ilimitadas | Ilimitadas |
+| Para quién | Probarla | Senderista (como Wikiloc o Mapy) | Guía profesional |
+
+- Equipos de 5 guías: 299 €/año.
+- Prueba gratuita de 14 días de Guía Pro.
+- En Lemon Squeezy: un producto con dos variantes de suscripción anual (Plus y Guía Pro), con claves de licencia. Al activar las licencias reales hará falta que la app distinga la variante (Plus o Pro) de cada clave: está preparado en `js/plans.js` (`llicencia.dades().pla`).

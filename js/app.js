@@ -1,7 +1,7 @@
 // Fita · aplicació: biblioteca de rutes, importació de GPX, pantalles (Ara, Mapa, Guia, Fitxa, Meteo, 112),
 // assistent IA, edició de la fitxa, impressió i mode prova. Tots els textos passen per t() (5 idiomes).
 "use strict";
-const VERSIO = "3.0.0";
+const VERSIO = "3.1.0";
 let R = null, ANS = [], D = 0, PLA = "A", VISTA = store.get("vista", "rutes"), LLISTA = [], estatOff = null, perfilAra = null, perfilFitxa = null;
 let tramDe = "pos", tramA = null, temaGuia = store.get("temaGuia", "aprop");
 const C = id => document.getElementById(id);
@@ -123,7 +123,7 @@ function catDeNom(n, sym = "") {
     : /\b(refugi|refugio|xalet|hut|cabana|cabaña|barraca|refuge|hütte|rifugio)\b/.test(s) ? "refugi" : /\b(mirador|viewpoint|aussicht|belvédère|belvedere)\b/.test(s) ? "mirador" : /\b(poble|pueblo|village|monestir|esglesia|ermita|dorf|église)\b/.test(s) ? "poble" : /\b(pas|grimpada|via ferrata|cadena|corda|klettersteig)\b/.test(s) ? "pas" : "punt";
 }
 async function creaRuta() {
-  if (!llicencia.potCrear(LLISTA.length)) return legal.obrePro(t("Has arribat a les {0} rutes de la versió gratuïta.", FITA_CONFIG.rutesGratis));
+  if (!subs.potCrear(LLISTA.length)) { C("fImport").classList.remove("on"); return subs.bloqueja("rutesIlimitades"); }
   const p = pendents, rols = $$("[data-rol]").map(s => s.value), data = C("imData").value || isoAvui(), hora = C("imHora").value || "09:00", dies = [];
   p.tracks.forEach((x, i) => { const r = rols[i]; if (r[0] === "D") { const k = +r.slice(1) - 1; (dies[k] = dies[k] || {pts: [], nom: ""}); dies[k].pts.push(...x.pts); dies[k].nom = dies[k].nom || x.nom; } });
   const dd = dies.filter(Boolean); if (!dd.length) { avis(t("Cal com a mínim un track com a dia."), "bad"); return; }
@@ -146,6 +146,13 @@ async function genera() {
   if (!R) return;
   C("genPassos").innerHTML = ""; C("genOk").style.display = "none"; C("genDocs").style.display = "none"; C("fGen").classList.add("on");
   const pinta = log => { C("genPassos").innerHTML = log.map(([x, ok]) => `<li class="fila nw small">${svgI(ok ? "ok" : "info", `width:18px;height:18px;color:var(--${ok ? "ok" : "warn"})`)}<span>${esc(x)}</span></li>`).join(""); };
+  if (!subs.te("generacio")) { // plans Gratis i Plus: cotes, temps i meteo del dia
+    const L = []; await basica.genera(R, x => { L.push([x, true]); pinta(L); });
+    ANS = analitzaRuta(R); R.resum = motor.resumRuta(R, ANS.filter(Boolean)); await desa(); await carregaLlista();
+    pinta([...L, [t("Ruta a punt: {0} · +{1} m · {2}", fmtKm(R.resum.dist), Math.round(R.resum.up), fmtDur(R.resum.marxa)), true]]);
+    mapa.setRuta(R, ANS, D, true); pintaTot();
+    C("genOk").style.display = ""; C("genOk").onclick = () => { C("fGen").classList.remove("on"); vesA("fitxa"); }; return;
+  }
   let log = []; try { await ia.generaFitxa(R, analitzaRuta, l => { log = l; pinta(l); }); } catch (e) { avis(e.message, "bad"); }
   ANS = analitzaRuta(R); R.resum = motor.resumRuta(R, ANS.filter(Boolean));
   try { pinta([...log, [t("Preparant les fitxes del client i del guia (mapa, perfil i foto)…"), true]]); R.docs = await fitxes.prepara(R, ANS); pinta([...log, [t("Fitxes del client i del guia a punt (PDF)"), true]]); } catch (e) {}
@@ -343,6 +350,7 @@ function pintaGuia() {
 const colP = p => { const a = Math.abs(p); return a < 8 ? "#2e9d57" : a < 15 ? "#c8b400" : a < 25 ? "#e67e22" : a < 35 ? "#d63a2a" : "#7a1d6e"; };
 function pintaFitxa() {
   const el = C("fitxaCos");
+  if (R && an() && !subs.te("fitxes")) return basica.pinta(el);
   if (!R || !an()) { el.innerHTML = `<div class="card buit">${svgI("fitxa")}<h1 class="titol">${t("Sense ruta")}</h1><p class="mut">${t("Importa un GPX a «Rutes».")}</p></div>`; return; }
   const A = an(), d = R.dies[D], f = R.fitxa || {}, s = R.resum || motor.resumRuta(R, ANS.filter(Boolean)), plans = (R.plansCalc || []).filter(p => p.dia === D), mide = f.mide || {}, vs = d.vessants || [];
   let h = `<h1 class="titol">${esc(R.nom)}</h1>
@@ -476,7 +484,7 @@ async function rebRuta(text) {
   let o; try { o = JSON.parse(text); } catch (e) { throw new Error(t("No és una còpia de Fita")); }
   const r = o && o.ruta ? o.ruta : o; if (!r || !Array.isArray(r.dies) || !r.dies.length) throw new Error(t("No és una còpia de Fita"));
   const ja = r.id && await db.una(r.id);
-  if (!ja && !llicencia.potCrear(LLISTA.length)) return legal.obrePro(t("Has arribat a les {0} rutes de la versió gratuïta.", FITA_CONFIG.rutesGratis));
+  if (!ja && !subs.potCrear(LLISTA.length)) return subs.bloqueja("rutesIlimitades");
   if (ja && !confirm(t("Ja tens aquesta ruta («{0}»). La vols substituir? (Cancel·la per afegir-la com a còpia)", ja.nom))) { r.id = uid(); r.nom += " (" + t("rebuda") + ")"; }
   r.id = r.id || uid(); r.creat = r.creat || Date.now();
   await db.desa(r); await carregaLlista(); await obre(r.id, "fitxa"); avis(t("Ruta «{0}» afegida amb els plans, la guia i les fitxes", r.nom));
@@ -568,6 +576,7 @@ function pintaSos() {
   C("sosServeis").innerHTML = `<h2>${t("Telèfons i serveis")}</h2>${tels.map(x => `<div class="fila nw" style="padding:6px 0;border-bottom:1px solid var(--line)"><span class="esp small"><b>${esc(x.nom)}</b><br><span class="xs mut">${esc(x.font || "")}</span></span><a class="btn sm" href="tel:${esc(String(x.tel).replace(/\s/g, ""))}">${esc(x.tel)}</a></div>`).join("")}`;
 }
 async function calculaCob() {
+  if (!subs.te("cobertura")) return subs.bloqueja("cobertura");
   if (!R || !navigator.onLine) { avis(t("Cal connexió una vegada per calcular la cobertura."), "warn"); return; }
   const b = C("cobCalc"); if (b) b.disabled = true; const pr = (x, y) => { if (C("cobProg")) C("cobProg").style.width = Math.round(x / y * 100) + "%"; if (C("cobEst")) C("cobEst").textContent = t("Antenes: {0}/{1} teselles", x, y); };
   try { const llocs = await cobertura.antenes(R.dies.flatMap(d => d.pts.filter((p, i) => i % 5 === 0)), 12000, pr); if (C("cobEst")) C("cobEst").textContent = t("Calculant la línia de visió amb el relleu…");
@@ -597,7 +606,7 @@ async function obreCapes() {
   C("fCapes").classList.add("on");
   const est = async () => { estatOff = await mapa.estatOffline(); const pc = estatOff.total ? Math.round(estatOff.fetes * 100 / estatOff.total) : 0; C("offProg").style.width = pc + "%"; C("offEstat").innerHTML = estatOff.noOffline ? `<span class="warn">${t("Aquesta capa no es pot desar per anar sense cobertura.")}</span>` : estatOff.fetes >= estatOff.total ? `<b class="ok">${t("Mapa desat: {0} teselles.", estatOff.total)}</b>` : t("{0}/{1} teselles desades ({2} %).", estatOff.fetes, estatOff.total, pc); };
   est();
-  C("offBaixa").onclick = async () => { C("offBaixa").disabled = true; try { const r = await mapa.descarregaOffline((f, x) => { C("offProg").style.width = Math.round(f * 100 / x) + "%"; C("offEstat").textContent = t("Descarregant… {0}/{1}", f, x); }); if (R) await dem.precarrega(an().bbox); await est(); if (r && r.errs) avis(t("{0} teselles han fallat: torna-ho a provar", r.errs), "warn"); } catch (e) { avis(e.message, "bad"); } C("offBaixa").disabled = false; };
+  C("offBaixa").onclick = async () => { if (!subs.te("offline")) return subs.bloqueja("offline"); C("offBaixa").disabled = true; try { const r = await mapa.descarregaOffline((f, x) => { C("offProg").style.width = Math.round(f * 100 / x) + "%"; C("offEstat").textContent = t("Descarregant… {0}/{1}", f, x); }); if (R) await dem.precarrega(an().bbox); await est(); if (r && r.errs) avis(t("{0} teselles han fallat: torna-ho a provar", r.errs), "warn"); } catch (e) { avis(e.message, "bad"); } C("offBaixa").disabled = false; };
   if (C("capCob")) C("capCob").onclick = () => { const on = !mapa._cobOn; mapa._cobOn = on; mapa.setCob(on ? cob : null); };
   if (C("capCat")) C("capCat").onchange = e => mapa.posaCobCat(e.target.checked);
   C("capOpac").oninput = e => mapa.posaOpac(+e.target.value);
@@ -678,6 +687,10 @@ async function pintaEstatIA() {
 function vesA(v) {
   if (v === "mapaoff") { vesA("mapa"); obreCapes(); return; }
   if (VISTA === "meteo" && v !== "meteo") { temps.atura(); fronts.atura(); } if (VISTA === "mapa" && v !== "mapa" && editor.actiu()) editor.tanca();
+  if ((v === "guia" && !subs.te("guia")) || (v === "meteo" && !subs.te("meteo"))) {
+    VISTA = v; $$("#nav button").forEach(b => b.classList.toggle("on", b.dataset.v === v)); $$(".vista").forEach(s => s.classList.toggle("on", s.id === "v-bloc"));
+    C("blocCos").innerHTML = subs.pagina(v); window.scrollTo(0, 0); return;
+  }
   VISTA = v; store.set("vista", v);
   $$("#nav button").forEach(b => b.classList.toggle("on", b.dataset.v === v));
   $$(".vista").forEach(s => s.classList.toggle("on", s.id === "v-" + v));
@@ -696,7 +709,7 @@ function pintaTot() { pintaCap(); if (VISTA === "ara") pintaAra(); if (VISTA ===
 // ---------- Esdeveniments ----------
 function lliga() {
   $$("#nav button").forEach(b => b.onclick = () => vesA(b.dataset.v));
-  C("hdrRuta").onclick = () => vesA("rutes"); C("btIA").onclick = obreIA; C("iaTanca").onclick = () => C("ia").classList.remove("on");
+  C("hdrRuta").onclick = () => vesA("rutes"); C("btIA").onclick = () => subs.te("ia") ? obreIA() : subs.bloqueja("ia"); C("iaTanca").onclick = () => C("ia").classList.remove("on");
   C("iaVeu").onclick = () => { veu = !veu; store.set("veu", veu); C("iaVeu").textContent = veu ? "🔊" : "🔈"; if (!veu) speechSynthesis.cancel(); };
   C("iaForm").onsubmit = e => { e.preventDefault(); envia(C("iaIn").value); };
   C("iaSug").onclick = e => { const b = e.target.closest("[data-sug]"); if (b) envia(b.dataset.sug); };
@@ -708,10 +721,12 @@ function lliga() {
   C("btExemple").onclick = exemple;
   C("fCopia").onchange = async e => { const f = e.target.files[0]; e.target.value = ""; if (!f) return; try { await rebRuta(await f.text()); } catch (er) { avis(er.message, "bad"); } };
   document.addEventListener("click", async e => {
-    const x = e.target.closest("[data-obre],[data-esborra],[data-copia],[data-dia],[data-pla],[data-hisom],[data-edita],[data-seguir],[data-treupla],[data-tanca],[data-ves],[data-genera],[data-capa],[data-estil],[data-tema],[data-llegeix],[data-llegeixtext],[data-doc],[data-imp],[data-placentra],[data-plaveu],[data-envia]"); if (!x) return;
+    const x = e.target.closest("[data-obre],[data-esborra],[data-copia],[data-dia],[data-pla],[data-hisom],[data-edita],[data-seguir],[data-treupla],[data-tanca],[data-ves],[data-genera],[data-capa],[data-estil],[data-tema],[data-llegeix],[data-llegeixtext],[data-doc],[data-imp],[data-placentra],[data-plaveu],[data-envia],[data-plans]"); if (!x) return;
     const ds = x.dataset;
     if (ds.obre) await obre(ds.obre, "ara");
     else if (ds.esborra) { if (confirm(t("Esborrar aquesta ruta del mòbil?"))) { await db.esborra(ds.esborra); if (R && R.id === ds.esborra) { R = null; ANS = []; store.del("rutaActiva"); mapa.setRuta(null, []); } await carregaLlista(); pintaTot(); } }
+    else if (ds.plans) subs.obre();
+    else if (ds.envia && !subs.te("enviar")) subs.bloqueja("enviar");
     else if (ds.envia) { const r = await db.una(ds.envia); await enviaRuta(ds.envia, r && r.com && confirm(t("Incloure també els teus preus, empresa i telèfon?"))); }
     else if (ds.copia) { const r = await db.una(ds.copia); r.id = uid(); r.nom += " (" + t("còpia") + ")"; r.creat = Date.now(); await db.desa(r); await carregaLlista(); pintaLlista(); }
     else if (ds.dia !== undefined) posaDia(+ds.dia);
@@ -751,7 +766,7 @@ function lliga() {
   C("sosSms").onclick = () => { location.href = "sms:?&body=" + encodeURIComponent(C("sosTxt").textContent); };
   C("sosComp").onclick = () => { const x = C("sosTxt").textContent; if (navigator.share) navigator.share({text: x}).catch(() => {}); else navigator.clipboard && navigator.clipboard.writeText(x).then(() => avis(t("Copiat"))); };
   C("mMes").onclick = () => mapa.zoom(1); C("mMenys").onclick = () => mapa.zoom(-1); C("mEncaixa").onclick = () => mapa.encaixa();
-  C("mSeguir").onclick = () => { if (!seguiment.actiu()) seguiment.engega(); mapa.seguir(!mapa.esSeguir()); }; C("mCapes").onclick = obreCapes; C("mPlans").onclick = obrePlans;
+  C("mSeguir").onclick = () => { if (!seguiment.actiu()) seguiment.engega(); mapa.seguir(!mapa.esSeguir()); }; C("mCapes").onclick = obreCapes; C("mPlans").onclick = () => subs.te("plans") ? obrePlans() : subs.bloqueja("plans");
   C("mNord").onclick = () => { seguiment.engegaBruixola(); if (!seguiment.actiu()) seguiment.engega(); mapa.nord(); };
   // meteo
   C("tmVista").onclick = async e => { const b = e.target.closest("button"); if (!b) return; await temps.posaVista(b.dataset.v); pintaTempsUI(); if (!temps.dades() && navigator.onLine) actualitzaTemps(); };
@@ -794,7 +809,16 @@ function caminada() {
 async function inicia() {
   aplicaIdioma(); aplicaTema(); C("ver").textContent = VERSIO; window.VERSIO_APP = VERSIO;
   C("btLegal").onclick = legal.obre; C("btPro").onclick = () => legal.obrePro(); C("btPro").style.display = llicencia.actiu() ? "" : "none";
-  legal.primerCop(); llicencia.revisa();
+  legal.primerCop(); llicencia.revisa(); subs.aplicaNav();
+  C("btPlans").onclick = () => subs.obre();
+  C("btNova").onclick = () => { if (!subs.potCrear(LLISTA.length)) return subs.bloqueja("rutesIlimitades"); vesA("mapa"); setTimeout(() => editor.obreNova(), 300); };
+  // ruta nova dibuixada al mapa: es desa com qualsevol ruta i es prepara segons el pla
+  window.novaRutaDibuixada = async (pts, nom) => {
+    if (!subs.potCrear(LLISTA.length)) return subs.bloqueja("rutesIlimitades");
+    const ruta = {id: uid(), nom, creat: Date.now(), dibuixada: true, ritme: {factor: 1.2, paradaH: 10}, grup: {persones: 1},
+      dies: [{id: uid(), nom, data: isoSuma(isoAvui(), 1), sortida: "09:00", objectiu: "", pts, wpts: []}], plans: [], plansAuto: [], fitxa: null};
+    await db.desa(ruta); await carregaLlista(); await obre(ruta.id); await genera();
+  };
   mapa.init(C("mapcv")); editor.init(); temps.init(C("tmCv"), (inf, pas) => { if (pas != null) { pintaTempsUI(); return; } if (!inf) return; C("tmInfo").innerHTML = `<b>${inf.lat.toFixed(2)}, ${inf.lon.toFixed(2)}</b> · ${Math.round(inf.t)} °C · ${t("vent")} ${Math.round(inf.ws)} km/h ${cardinal(inf.dir)} · ${t("ratxes")} ${Math.round(inf.wg)} · ${t("pluja")} ${fmtNum(inf.pr, 1)} mm · ${t("núvols")} ${Math.round(inf.cc)} % · ${Math.round(inf.p)} hPa · T850 ${Math.round(inf.t8)} °C`; });
   lliga();
   ia.font(() => R && an() ? {ruta: R, an: an(), d: D, seg: seguiment.calcula(anPla() || an()), ara: seguiment.ara(), fase: fase(), pla: PLA === "A" ? null : PLA} : null);
